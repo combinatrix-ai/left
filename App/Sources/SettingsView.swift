@@ -128,11 +128,15 @@ private struct GeneralTab: View {
         _checksForUpdates = State(initialValue: model.updater?.checksAutomatically ?? true)
     }
 
+    /// Demo mode shows a fixed, made-up General tab: the login item and the `left` link are this Mac's real state,
+    /// and their controls would change it.
+    private var isDemo: Bool { model.demo != nil }
+
     var body: some View {
         SettingsForm {
             SettingsHeader(title: "Startup and refresh").padding(.top, 4)
             SettingsGroup {
-                SwitchRow(title: "Open at login", subtitle: launchError, isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                SwitchRow(title: "Open at login", subtitle: launchError, isOn: Binding(get: { isDemo || launchAtLogin }, set: setLaunchAtLogin))
                 SettingsRow(
                     title: "Update every",
                     subtitle: "The menu also refreshes when opened if the data is over \(Int(model.config.refresh.onOpenIfOlderThan)) s old"
@@ -158,7 +162,9 @@ private struct GeneralTab: View {
             SettingsHeader(title: "Command line")
             SettingsGroup {
                 SettingsRow(title: "left command", subtitle: cliSubtitle) {
-                    if case .installed = cli.status {
+                    if isDemo {
+                        Button("Remove") {}
+                    } else if case .installed = cli.status {
                         Button("Remove") { run { try cli.uninstall() } }
                     } else {
                         Button("Install…") { run { cliMessage = "Installed \(try cli.install().path)" } }
@@ -176,6 +182,7 @@ private struct GeneralTab: View {
     }
 
     private var cliSubtitle: String {
+        if isDemo { return "Installed at /usr/local/bin/left" }
         if let cliMessage { return cliMessage }
         switch cli.status {
         case .bundledMissing: return "Not bundled in this build"
@@ -191,6 +198,7 @@ private struct GeneralTab: View {
     }
 
     private func setLaunchAtLogin(_ on: Bool) {
+        guard !isDemo else { return }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             launchError = nil
@@ -201,6 +209,7 @@ private struct GeneralTab: View {
     }
 
     private func revealConfig() {
+        guard !isDemo else { return }
         let url = model.paths.config
         if !FileManager.default.fileExists(atPath: url.path) { try? model.config.save(to: url) }
         NSWorkspace.shared.activateFileViewerSelecting([url])
