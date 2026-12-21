@@ -2,14 +2,27 @@ import AppKit
 import LeftCore
 import SwiftUI
 
+/// Yellow is quota going unused at this pace; orange means its reset is close. Red is left for failures.
+/// Text is darker than the fill in light mode, where the fill's yellow cannot be read on a light background.
 extension Severity {
-    var tint: Color {
+    var textColor: NSColor {
         switch self {
-        case .ok: .primary
-        case .warn: .yellow
-        case .crit: .red
+        case .ok: .labelColor
+        case .warn: .adaptive(light: "#A87900", dark: "#F5C518")
+        case .crit: .adaptive(light: "#C85A00", dark: "#FF9F0A")
         }
     }
+
+    var fillColor: NSColor {
+        switch self {
+        case .ok: .labelColor
+        case .warn: NSColor(hex: "#F5C518")
+        case .crit: .adaptive(light: "#F28C28", dark: "#FF9F0A")
+        }
+    }
+
+    var tint: Color { self == .ok ? .primary : Color(nsColor: textColor) }
+    var fill: Color { Color(nsColor: fillColor) }
 }
 
 extension TitlePreset {
@@ -175,6 +188,11 @@ extension NSColor {
     convenience init(hex: String) {
         let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
         self.init(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
+    }
+
+    /// Resolved each time it is drawn, so the menubar (whose appearance follows the wallpaper) gets the right one.
+    static func adaptive(light: String, dark: String) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: dark) : NSColor(hex: light) }
     }
 }
 

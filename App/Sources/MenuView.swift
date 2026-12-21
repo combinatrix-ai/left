@@ -130,7 +130,7 @@ private struct QuotaBlock: View {
                     if let percent = main.percent {
                         ProgressTrack(
                             fraction: percent / 100, marker: main.pace.map { $0.evenRemaining / 100 },
-                            surplusTint: main.severity == .ok ? nil : main.severity.tint)
+                            surplusTint: main.severity == .ok ? nil : main.severity.fill)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text([main.spanLabel, main.resetText(now: model.now)].filter { !$0.isEmpty }.joined(separator: " · "))

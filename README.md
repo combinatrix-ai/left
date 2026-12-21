@@ -9,7 +9,7 @@ The dashboard for tokenmaxxing. Left is a macOS menu bar app for people who pay 
 ## What it shows
 
 - **Menu bar**: the one plan to use next, how much of it is left, and how long until it resets. Two other looks, Numbers and Bars, show every plan.
-- **Dropdown**: every plan on one row. The tick marks where an even pace would be. Yellow is quota past the tick, which you lose at the reset. Red means the reset is close.
+- **Dropdown**: every plan on one row. The tick marks where an even pace would be. Yellow is quota past the tick, which you lose at the reset. Orange means the reset is close.
 - **Graph**: this week's use of each plan against an even pace.
 - **Notifications**: a plan runs low, or a window resets.
 
