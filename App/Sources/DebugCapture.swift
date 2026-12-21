@@ -21,6 +21,9 @@ enum DebugCapture {
         let prompt = LoginItemPrompt.makeAlert()
         prompt.layout()
         save(prompt.window, to: directory.appendingPathComponent("login-prompt.png"))
+        let asking = AutoAskingPrompt.makeAlert()
+        asking.layout()
+        save(asking.window, to: directory.appendingPathComponent("auto-asking-prompt.png"))
 
         // The small line chart under each row is off by default; photograph it too.
         model.update { $0.display.showGraph = true }
@@ -55,7 +58,7 @@ enum DebugCapture {
 
         // The scrolling tabs again in a taller window, to see what the normal height scrolls past.
         model.settingsHeight = 1300
-        for tab in [SettingsTab.menuBar, .dropdown] {
+        for tab in [SettingsTab.menuBar, .dropdown, .autoAsking] {
             model.settingsTab = tab
             await shot("settings-\(tab.rawValue)-full")
         }

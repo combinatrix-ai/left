@@ -31,7 +31,8 @@ public struct DemoWorld: Sendable {
     public static func paths(in root: URL) -> LeftPaths {
         LeftPaths(
             config: root.appendingPathComponent("config.json"), cache: root.appendingPathComponent("cache/usage.json"),
-            historyDirectory: root.appendingPathComponent("history"), notifications: root.appendingPathComponent("notifications.json"))
+            historyDirectory: root.appendingPathComponent("history"), notifications: root.appendingPathComponent("notifications.json"),
+            asks: root.appendingPathComponent("asks"))
     }
 
     public static func make(now: Date, cast: Cast = .full) -> DemoWorld {
@@ -40,6 +41,13 @@ public struct DemoWorld: Sendable {
         config.accounts = profiles.map {
             AccountConfig(id: $0.id.description, key: $0.key, title: $0.inTitle ? .min : .off, name: $0.name, color: $0.color)
         }
+        config.autoAsking.enabled = true
+        config.autoAsking.rules = [
+            .startWindows,
+            AskRule(when: .time(hour: 7, minute: 10, days: .weekdays), from: .account(codexPersonal.description),
+                    send: .prompt("Summarize yesterday's commits", directory: "~/repos/left")),
+            AskRule(enabled: false, when: .wasting, from: .anyWithSpare, send: .nextTask(ifEmpty: .nothing)),
+        ]
         return DemoWorld(cast: cast, config: config, discovered: profiles.map(\.id), snapshot: makeSnapshot(now: now, cast: cast))
     }
 
@@ -137,5 +145,30 @@ public struct DemoWorld: Sendable {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: date))!
         return calendar.date(byAdding: .month, value: 1, to: start)!
+    }
+}
+
+extension DemoWorld {
+    /// A queue and a run log to photograph the Auto Asking tab. Nothing is ever sent from them.
+    public static func askSeed(now: Date, home: URL) -> (tasks: [AskTask], log: [AskLogEntry]) {
+        let left = home.appendingPathComponent("repos/left").path
+        let tasks = [
+            AskTask(prompt: "Review the open PRs and list what blocks each one", directory: left, createdAt: now),
+            AskTask(prompt: "Find flaky tests from the last 20 CI runs", directory: left, account: claudePersonal.description, createdAt: now),
+            AskTask(prompt: "Pick one TODO in the code and open a PR for it", directory: left, repeats: true, runs: 4, createdAt: now),
+        ]
+        func entry(_ hoursAgo: Double, _ account: AccountID, _ what: AskWhat, _ outcome: AskOutcome, _ reply: String? = nil) -> AskLogEntry {
+            AskLogEntry(t: now.addingTimeInterval(-hoursAgo * 3600), account: account.description, what: what, outcome: outcome, reply: reply)
+        }
+        let log = [
+            entry(26, antigravity, .startWindow, .didntStart),
+            entry(5.2, claudePersonal, .startWindow, .ok),
+            entry(5, codexPersonal, .prompt("Summarize yesterday's commits", directory: left), .done,
+                  "Yesterday: 6 commits. The parser now keeps trailing lines, the settings window gained a tab, and two tests were renamed."),
+            entry(3, claudePersonal, .prompt("Fix the failing snapshot test", directory: left), .stopped,
+                  "Auto mode blocked `git push --force` and the task stopped before changing anything."),
+            entry(0.5, claudePersonal, .startWindow, .ok),
+        ]
+        return (tasks, log)
     }
 }

@@ -4,7 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable {
-    case accounts, menuBar, dropdown, notifications, general
+    case accounts, menuBar, dropdown, notifications, autoAsking, general
 
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum SettingsTab: String, CaseIterable {
         case .menuBar: "Menu Bar"
         case .dropdown: "Dropdown"
         case .notifications: "Notifications"
+        case .autoAsking: "Auto Asking"
         case .general: "General"
         }
     }
@@ -22,6 +23,7 @@ enum SettingsTab: String, CaseIterable {
         case .menuBar: "menubar.rectangle"
         case .dropdown: "list.bullet.rectangle"
         case .notifications: "bell"
+        case .autoAsking: "paperplane"
         case .general: "gearshape"
         }
     }
@@ -47,6 +49,7 @@ struct SettingsView: View {
                 case .menuBar: MenuBarTab(model: model)
                 case .dropdown: DropdownTab(model: model)
                 case .notifications: NotificationsTab(model: model)
+                case .autoAsking: AutoAskingTab(model: model)
                 case .general: GeneralTab(model: model)
                 }
             }
