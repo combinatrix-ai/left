@@ -6,12 +6,15 @@ public struct LeftPaths: Sendable {
     public var cache: URL
     public var historyDirectory: URL
     public var notifications: URL
+    /// The Auto Asking queue, run log and state.
+    public var asks: URL
 
-    public init(config: URL, cache: URL, historyDirectory: URL, notifications: URL? = nil) {
+    public init(config: URL, cache: URL, historyDirectory: URL, notifications: URL? = nil, asks: URL? = nil) {
         self.config = config
         self.cache = cache
         self.historyDirectory = historyDirectory
         self.notifications = notifications ?? historyDirectory.deletingLastPathComponent().appendingPathComponent("notifications.json")
+        self.asks = asks ?? historyDirectory.deletingLastPathComponent().appendingPathComponent("asks")
     }
 
     public static func standard(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> LeftPaths {

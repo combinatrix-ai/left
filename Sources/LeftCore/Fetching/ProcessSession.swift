@@ -38,6 +38,7 @@ final class ProcessSession: @unchecked Sendable {
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else {
                     handle.readabilityHandler = nil
+                    if let rest = buffer.drain() { continuation.yield(rest) }
                     continuation.finish()
                     return
                 }
@@ -54,6 +55,12 @@ final class ProcessSession: @unchecked Sendable {
 
     /// The next stdout line, or nil once the process closed stdout (or the task was cancelled).
     func nextLine() async -> String? { await iterator.next() }
+
+    /// The exit status, once the process has ended (waits briefly after stdout closes).
+    func exitStatus() async -> Int32 {
+        while process.isRunning, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        return process.isRunning ? -1 : process.terminationStatus
+    }
 
     func closeInput() { try? input.fileHandleForWriting.close() }
 
@@ -77,6 +84,14 @@ private final class LineBuffer: @unchecked Sendable {
             pending = Data(pending[(newline + 1)...])
         }
         return lines
+    }
+
+    /// A last line that had no newline.
+    func drain() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { pending = Data() }
+        return pending.isEmpty ? nil : String(decoding: pending, as: UTF8.self)
     }
 }
 
@@ -103,5 +118,17 @@ func runOnce(_ spec: SpawnSpec, timeout: Double) async throws -> Data? {
         var text = ""
         while let line = await session.nextLine() { text += line + "\n" }
         return Data(text.utf8)
+    }
+}
+
+/// Like `runOnce`, with the exit status. Nil on timeout.
+func runCapturing(_ spec: SpawnSpec, timeout: Double) async throws -> (status: Int32, output: Data)? {
+    let session = try ProcessSession(spec)
+    defer { session.terminate() }
+    session.closeInput()
+    return await withTimeout(seconds: timeout) { () async -> (status: Int32, output: Data) in
+        var text = ""
+        while let line = await session.nextLine() { text += line + "\n" }
+        return (await session.exitStatus(), Data(text.utf8))
     }
 }
