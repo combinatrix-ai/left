@@ -54,7 +54,7 @@ enum AskCommandLine {
                 : ["-p", prompt, "--permission-mode", "auto", "--output-format", "json"]
             return Command(executable: "claude", arguments: args, environment: ["CLAUDE_CONFIG_DIR": request.account.absoluteDir(home: home)])
         case .codex:
-            let args = hi ? ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", prompt] : ["exec", "--approve-for-me", prompt]
+            let args = hi ? ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", prompt] : ["exec", "--skip-git-repo-check", "--approve-for-me", prompt]
             return Command(executable: "codex", arguments: args, environment: ["CODEX_HOME": request.account.absoluteDir(home: home)])
         case .antigravity:
             let args = hi ? ["-p", prompt] : ["-p", prompt, "--mode", "auto", "--output-format", "json"]
