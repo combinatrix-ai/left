@@ -28,6 +28,15 @@
 
 Low quota is never coloured. Left colours what is going unused.
 
+The Graph window draws the same week as lines: each plan's use so far, against an even pace.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-graph-dark.svg">
+    <img src="docs/images/readme-graph-light.svg" width="840" alt="A chart of one week, from start to reset. A dashed diagonal is the even pace. Codex, Claude and Antigravity each have a line of their use so far, all under it. Codex is at 47% with the week nearly over: 41% is going unused.">
+  </picture>
+</p>
+
 ## What it shows
 
 <table>
