@@ -57,6 +57,42 @@
       <div class="panel"><img src="images/menu.png" width="340" height="258" loading="lazy" alt="The dropdown: Codex at the top with an orange bar, then Claude and Antigravity with yellow parts."></div>
     </section>
 
+    <section aria-labelledby="item-3">
+      <h2 id="item-3">Start the clock early</h2>
+      <p>A 5-hour window only starts at your first message. Auto Ask sends a “hi” before you sit down, so the reset lands while you work.</p>
+      <figure class="clock" role="img" aria-label="Without Auto Ask the window starts at 9:00, runs out at 11:00 and you wait three hours until 14:00. With Auto Ask, Left says hi at 7:00, so the window resets at 12:00 and you wait one hour.">
+        <figcaption>Without</figcaption>
+        <div class="lane">
+          <i class="win" style="--a:25%;--w:62.5%"></i>
+          <i class="work" style="--a:25%;--w:25%">work</i>
+          <i class="wait" style="--a:50%;--w:37.5%">wait 3h</i>
+          <i class="work" style="--a:87.5%;--w:12.5%"></i>
+        </div>
+        <figcaption>With Auto Ask</figcaption>
+        <div class="lane">
+          <i class="win" style="--a:0%;--w:62.5%"></i>
+          <i class="hi" style="--a:0%">hi</i>
+          <i class="work" style="--a:25%;--w:25%">work</i>
+          <i class="wait" style="--a:50%;--w:12.5%">1h</i>
+          <i class="work" style="--a:62.5%;--w:37.5%">work</i>
+        </div>
+        <div class="axis"><span style="--a:0%">7:00</span><span style="--a:25%">9:00</span><span style="--a:50%">11:00</span><span style="--a:62.5%">12:00</span><span style="--a:87.5%">14:00</span></div>
+      </figure>
+    </section>
+
+    <section aria-labelledby="item-4">
+      <h2 id="item-4">Put the leftovers to work</h2>
+      <p>Queue prompts. Left runs them on the plan with quota to spare.</p>
+      <div class="panel queue" role="img" aria-label="The queue in Left's settings: three prompts, two set to run once and one on repeat.">
+        <div><p>Review the open PRs<small>Any account · ~/repos/app</small></p><b>Once</b></div>
+        <div><p>Find the flaky tests<small>Claude · ~/repos/app</small></p><b>Once</b></div>
+        <div><p>Fix one TODO, open a PR<small>Any account · ~/repos/app · 4 runs</small></p><b class="rep">Repeat</b></div>
+      </div>
+      <pre class="term"><b>$</b> left ask "Review the open PRs"
+<b>$</b> left ask --repeat "Fix one TODO, open a PR"</pre>
+      <p class="fine">Auto Ask is off until you turn it on. It sends messages from your accounts: use at your own risk.</p>
+    </section>
+
     <section aria-label="Privacy">
       <dl class="lines">
         <div><dt>Sign-in</dt><dd>NONE</dd></div>

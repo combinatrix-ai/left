@@ -33,8 +33,26 @@ struct MenuContent: View {
         ForEach(Report.useNext(model.views, now: model.now), id: \.account.id) { AccountRow(view: $0, model: model) }
     }
 
+    /// Only while Auto Ask is on. Opens its settings tab.
+    private var autoAskingLine: some View {
+        Button {
+            model.settingsTab = .autoAsking
+            openSettings()
+        } label: {
+            HStack {
+                Text("Auto Ask").fontWeight(.medium) + Text(" · \(model.asks.count) queued")
+                Spacer()
+                if let next = model.nextAskCheck, next > model.now { Text("next check in \(AskReport.minutes(until: next, from: model.now))") }
+            }
+            .font(.system(size: 12)).foregroundStyle(.secondary)
+            .padding(.horizontal, 14).padding(.vertical, 3).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if model.config.autoAsking.enabled { autoAskingLine }
             Text(model.isRefreshing ? "Updating…" : Format.updated(model.snapshot?.checkedAt, now: model.now))
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, 6)
             FooterButton(title: "Refresh", shortcut: "⌘R") { Task { await model.refresh(force: true) } }

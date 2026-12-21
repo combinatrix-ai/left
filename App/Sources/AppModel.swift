@@ -30,6 +30,15 @@ final class AppModel {
     /// 640 pt; `--capture` makes it taller to photograph the whole of a scrolling tab.
     var settingsHeight: CGFloat = 640
 
+    // Auto Ask. The runner exists only outside demo mode, so a demo never sends anything.
+    private(set) var asks: [QueuedAsk] = []
+    private(set) var askLog: [AskLogEntry] = []
+    private(set) var nextAskCheck: Date?
+    private let askStore: AskStore
+    private var askRunner: AskRunner?
+    private var askTask: Task<Void, Never>?
+    static let askInterval: TimeInterval = 600
+
     private var discovered: [AccountID] = []
     private var ledger: NotificationLedger
     private let ledgerStore: NotificationLedgerStore
@@ -45,8 +54,14 @@ final class AppModel {
             ? LeftPaths.standard()
             : DemoWorld.paths(in: FileManager.default.temporaryDirectory.appendingPathComponent("left-demo-\(UUID().uuidString)"))
         ledgerStore = NotificationLedgerStore(url: paths.notifications)
+        askStore = AskStore(directory: paths.asks)
         if let world {
+            let seed = DemoWorld.askSeed(now: Date(), home: home)
+            for (index, task) in seed.tasks.enumerated() { try? askStore.queue.add(task, now: Date().addingTimeInterval(Double(index))) }
+            for entry in seed.log { try? askStore.log.append(entry, now: Date()) }
+            nextAskCheck = Date().addingTimeInterval(6 * 60)
             ledger = NotificationLedger()
+            reloadAsks()
             config = world.config
             discovered = world.discovered
             resolved = config.resolve(discovered: discovered)
@@ -66,7 +81,15 @@ final class AppModel {
         tickTask = Task { [weak self] in await self?.runTicks() }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in Task { @MainActor in await self?.refresh(force: false) } }
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.refresh(force: false)
+                // The network needs a moment after wake before the CLIs can reach anyone.
+                try? await Task.sleep(for: .seconds(10))
+                await self?.checkAsks()
+            }
+        }
+        startAsking()
         Task { await refresh(force: false) }
     }
 
@@ -192,6 +215,91 @@ final class AppModel {
         try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
+    // MARK: Auto Ask
+
+    private func startAsking() {
+        askRunner = AskRunner(store: askStore, sender: LiveAskSender(home: home)) { [weak self] event in
+            Task { @MainActor in self?.handle(event) }
+        }
+        reloadAsks()
+        askTask = Task { [weak self] in
+            // Let the first reading land before the first check.
+            try? await Task.sleep(for: .seconds(20))
+            while !Task.isCancelled {
+                await self?.checkAsks()
+                try? await Task.sleep(for: .seconds(Self.askInterval))
+            }
+        }
+    }
+
+    /// The master switch. Turning it on asks for confirmation once, here, and nowhere else: the CLI cannot.
+    var autoAskingEnabled: Binding<Bool> {
+        Binding(
+            get: { self.config.autoAsking.enabled },
+            set: { on in
+                if on, self.demo == nil, !AutoAskingPrompt.confirm() { return }
+                self.update { $0.autoAsking.enabled = on }
+                if on { Task { await self.checkAsks() } }
+            })
+    }
+
+    /// Refreshes the numbers, then lets the runner send what the rules ask for. Returns once the sends are done.
+    func checkAsks() async {
+        guard let askRunner, config.autoAsking.enabled else { return }
+        nextAskCheck = Date().addingTimeInterval(Self.askInterval)
+        await askRunner.scheduled(next: nextAskCheck)
+        await refresh(force: true)
+        guard let snapshot else { return }
+        reloadConfigIfChanged()
+        await askRunner.check(config: config.autoAsking, snapshot: snapshot, accounts: resolved, now: Date())
+        reloadAsks()
+    }
+
+    func reloadAsks() {
+        asks = askStore.queue.list()
+        askLog = askStore.log.entries()
+    }
+
+    func addAsk(prompt: String, directory: String, account: AccountID?, repeats: Bool) {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        try? askStore.queue.add(AskTask(prompt: text, directory: directory, account: account?.description, repeats: repeats))
+        reloadAsks()
+    }
+
+    func removeAsk(_ queued: QueuedAsk) {
+        askStore.queue.remove(queued)
+        reloadAsks()
+    }
+
+    func toggleRepeat(_ queued: QueuedAsk) {
+        var task = queued.task
+        task.repeats.toggle()
+        try? askStore.queue.update(queued, to: task)
+        reloadAsks()
+    }
+
+    var askReport: AskReport {
+        let names = Dictionary(resolved.map { ($0.id.description, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return AskReport(home: home, now: now, accountName: { names[$0] ?? $0 })
+    }
+
+    private func handle(_ event: AskEvent) {
+        reloadAsks()
+        let names = Dictionary(resolved.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        func name(_ id: AccountID) -> String { names[id] ?? id.displayName }
+        switch event {
+        case .taskFinished(let prompt, let account, let outcome):
+            let verb = outcome == .done ? "Done" : outcome == .stopped ? "Stopped" : "Failed"
+            Notifier.shared.deliver(title: "Auto Ask · \(verb)", body: "\(AskReport.oneLine(prompt, limit: 80)) (\(name(account)))")
+        case .repeatStopped(let prompt):
+            Notifier.shared.deliver(title: "Auto Ask · Stopped repeating", body: "\(AskReport.oneLine(prompt, limit: 80)) failed twice in a row.")
+        case .windowDidntStart(let account, let group):
+            let label = group.map { "\(name(account)) · \($0)" } ?? name(account)
+            Notifier.shared.deliver(title: "Auto Ask · Didn't start", body: "\(label): the 5h window is still not running after a message.")
+        }
+    }
+
     // MARK: Refresh
 
     /// On menu open: refresh only if what we show is older than `refresh.onOpenIfOlderThan`.
@@ -306,6 +414,7 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(30))
             now = Date()
             reloadConfigIfChanged()
+            if demo == nil { reloadAsks() }
             let minutes = config.refresh.minutes
             guard minutes > 0 else { continue }
             let age = snapshot.map { Date().timeIntervalSince($0.checkedAt) } ?? .infinity

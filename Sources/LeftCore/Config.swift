@@ -324,11 +324,13 @@ public struct Config: Codable, Equatable, Sendable {
     public var display = DisplayConfig()
     public var refresh = RefreshConfig()
     public var notifications = NotificationConfig()
+    public var autoAsking = AutoAskingConfig()
 
     public init() {}
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        autoAsking = try c.value(.autoAsking, AutoAskingConfig())
         accounts = try c.value(.accounts, [])
         display = try c.value(.display, DisplayConfig())
         refresh = try c.value(.refresh, RefreshConfig())
