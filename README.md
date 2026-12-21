@@ -1,34 +1,72 @@
-# Left
+<p align="center">
+  <img src="docs/images/readme-hero.svg" width="880" alt="A receipt that reads Leave nothing left, beside Left's menu bar title and its dropdown with three plans">
+</p>
 
-The dashboard for tokenmaxxing. Left is a macOS menu bar app for people who pay for Claude, Codex and Antigravity. It shows which plan is about to reset with quota you have not used, so you use that one next.
+<h1 align="center">Left</h1>
 
-[Download for macOS](https://github.com/combinatrix-ai/left/releases/latest/download/Left.dmg) · [left.combinatrix.ai](https://left.combinatrix.ai/)
+<p align="center">
+  A macOS menu bar app for people who pay for Claude, Codex and Antigravity.<br>
+  It shows which plan is about to reset with quota you have not used, so you use that one next.
+</p>
 
-![The Left dropdown with three plans](docs/images/menu.png)
+<p align="center">
+  <a href="https://github.com/combinatrix-ai/left/releases/latest/download/Left.dmg"><img src="docs/images/readme-download.svg" width="280" alt="Get it for macOS"></a>
+</p>
 
-## What it shows
+<p align="center">
+  <sub>macOS 14 or later · Apple silicon and Intel · free and open source · <a href="https://left.combinatrix.ai/">left.combinatrix.ai</a></sub>
+</p>
 
-- **Menu bar**: the one plan to use next, how much of it is left, and how long until it resets. Two other looks, Numbers and Bars, show every plan.
-- **Dropdown**: every plan on one row. The tick marks where an even pace would be. Yellow is quota past the tick, which you lose at the reset. Orange means the reset is close.
-- **Graph**: this week's use of each plan against an even pace.
-- **Notifications**: a plan runs low, or a window resets.
+## How to read it
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-bar-dark.svg">
+    <img src="docs/images/readme-bar-light.svg" width="840" alt="One bar. The filled part is the quota left. A tick marks where an even pace would be. The part past the tick is yellow: it goes unused and is lost when the plan resets. Orange means the reset is close. Running low gets no colour.">
+  </picture>
+</p>
 
 Low quota is never coloured. Left colours what is going unused.
 
-## Requirements
+## What it shows
 
-- macOS 14 or later, Apple silicon or Intel.
-- The vendor's own tool, signed in: `claude` for Claude, `codex` for Codex, `agy` for Antigravity.
+| | |
+|---|---|
+| **Menu bar** | The one plan to use next, how much of it is left, and how long until it resets. Two other looks, Numbers and Bars, show every plan. |
+| **Dropdown** | Every plan on one row, with the bar above. |
+| **Graph** | This week's use of each plan against an even pace. |
+| **Notifications** | A plan runs low, or a window resets. |
 
 ## Install
 
-1. Open `Left.dmg` and drag Left to Applications.
+1. [Download `Left.dmg`](https://github.com/combinatrix-ai/left/releases/latest/download/Left.dmg), open it and drag Left to Applications.
 2. Open Left. It finds the accounts already signed in on this Mac: `~/.claude`, `~/.claude-*`, `~/.codex`, `~/.codex-*` and Antigravity.
 3. To add an account it did not find, open Settings, choose Accounts, and press +.
 
-Left has no sign-in of its own. It asks each vendor's tool for the numbers, and reads no credential file.
+Left needs macOS 14 or later and each vendor's own tool, signed in: `claude` for Claude, `codex` for Codex, `agy` for Antigravity.
 
 Left updates itself. Settings, General has **Check for Updates…** and a switch for automatic checks.
+
+## Privacy
+
+| | |
+|---|---|
+| **Sign-in** | None. Left asks each vendor's tool for the numbers. |
+| **Credentials read** | 0 |
+| **Data leaving your Mac** | 0. The one request Left makes itself is the update check, which fetches a file from GitHub. |
+
+The vendor tools Left runs talk to their own services as they always do.
+
+<details>
+<summary>Where Left keeps its files, and how to remove it</summary>
+
+- Settings: `~/.config/left/config.json`.
+- Readings, kept so the graph has a history: `~/Library/Application Support/left/`.
+- The latest reading, reused for 60 seconds: `~/.cache/left/`.
+
+To remove Left, quit it, delete the app, and delete `~/.config/left`, `~/Library/Application Support/left` and `~/.cache/left`.
+
+</details>
 
 ## The `left` command
 
@@ -44,16 +82,8 @@ left graph        this week and month as a text chart
 
 `left --help` lists the rest.
 
-## What Left stores and sends
-
-- Settings: `~/.config/left/config.json`.
-- Readings, kept so the graph has a history: `~/Library/Application Support/left/`.
-- The latest reading, reused for 60 seconds: `~/.cache/left/`.
-- Left sends nothing about you or your usage. Its one network request of its own is the update check, which fetches a file from GitHub. The vendor tools it runs talk to their own services as they always do.
-
-To remove Left, quit it, delete the app, and delete `~/.config/left`, `~/Library/Application Support/left` and `~/.cache/left`.
-
-## Build from source
+<details>
+<summary>Build from source</summary>
 
 ```
 brew install xcodegen
@@ -62,7 +92,11 @@ scripts/build-app.sh      # build/Left.app
 build/Left.app/Contents/MacOS/Left --demo-mode
 ```
 
-`--demo-mode` runs on made-up accounts and touches no real file. Every screenshot here was taken that way.
+`--demo-mode` runs on made-up accounts and touches no real file.
+
+`scripts/readme-images.py` draws the pictures in this README, with the numbers of the demo accounts.
+
+</details>
 
 ## Licence
 
