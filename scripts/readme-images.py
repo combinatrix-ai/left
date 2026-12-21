@@ -175,9 +175,37 @@ div{position:absolute}
 </div>
 """
 
+# How a 5h window started early moves the reset, for the Auto Ask section.
+ASK = """
+<style>
+body{color:__INK__;font:13px/1.35 -apple-system,"SF Pro Text",system-ui,sans-serif}
+div{position:absolute;white-space:nowrap}
+.h{left:60px;font-weight:700}
+.n{right:60px;color:__MUTED__}
+.lane{left:60px;width:720px;height:40px;background:__LANE__}
+.win{width:450px;height:40px;background:__WINDOW__}
+.end{width:3px;height:50px;background:__INK__}
+.work,.wait{height:24px;line-height:24px;text-align:center;font-weight:600}
+.work{background:__INK__;color:__PAPER__}
+.wait{background:#c2281d;color:#fff}
+.hi{left:60px;width:34px;height:40px;line-height:40px;text-align:center;font-weight:700;background:#f5c518;color:#0b0b0b}
+.t{top:190px;color:__MUTED__;transform:translateX(-50%)}
+.t:first-of-type{transform:none}
+.foot{left:60px;top:212px;color:__MUTED__}
+.chip{position:static;display:inline-block;width:26px;height:10px;margin:0 8px 0 0;vertical-align:-1px}
+.chip+.chip,.foot .gap{margin-left:22px}
+</style>
+<div class="h" style="top:8px">Without Auto Ask</div><div class="n" style="top:8px">the 5h window starts when you do</div>
+<div class="lane" style="top:32px"></div><div class="win" style="top:32px;left:240px"></div><div class="end" style="top:27px;left:689px"></div><div class="work" style="top:40px;left:240px;width:180px">work</div><div class="wait" style="top:40px;left:420px;width:270px">wait 3h</div><div class="work" style="top:40px;left:690px;width:90px"></div>
+<div class="h" style="top:98px">With Auto Ask</div><div class="n" style="top:98px">Left starts it at 7:00, so it resets at 12:00</div>
+<div class="lane" style="top:122px"></div><div class="win" style="top:122px;left:60px"></div><div class="end" style="top:117px;left:509px"></div><div class="work" style="top:130px;left:240px;width:180px">work</div><div class="wait" style="top:130px;left:420px;width:90px">wait 1h</div><div class="work" style="top:130px;left:510px;width:270px">work</div><div class="hi" style="top:122px">hi</div>
+<div class="t" style="left:60px">7:00</div><div class="t" style="left:240px">9:00</div><div class="t" style="left:420px">11:00</div><div class="t" style="left:510px">12:00</div><div class="t" style="left:690px">14:00</div>
+<div class="foot"><i class="chip" style="background:__WINDOW__"></i>5h window<i class="chip gap" style="background:#c2281d"></i>out of quota, waiting for the reset</div>
+"""
+
 # GitHub's own text colours, so the figure sits in the page in either theme.
-LIGHT = dict(INK="#1f2328", MUTED="#59636e", TRACK="#e3e3e3", FILL="#4d4d4d", YELLOW="#edc748", AMBER="#9a6f00", ORANGE="#e49141")
-DARK = dict(INK="#f0f6fc", MUTED="#9198a1", TRACK="#3a3d42", FILL="#c9ccd1", YELLOW="#f5c518", AMBER="#f5c518", ORANGE="#ff9f0a")
+LIGHT = dict(INK="#1f2328", MUTED="#59636e", TRACK="#e3e3e3", FILL="#4d4d4d", YELLOW="#edc748", AMBER="#9a6f00", ORANGE="#e49141", PAPER="#ffffff", LANE="#f1efe7", WINDOW="#dedbd0")
+DARK = dict(INK="#f0f6fc", MUTED="#9198a1", TRACK="#3a3d42", FILL="#c9ccd1", YELLOW="#f5c518", AMBER="#f5c518", ORANGE="#ff9f0a", PAPER="#0d1117", LANE="#1c2128", WINDOW="#3a3d42")
 
 teeth = ",".join(
     "%.3f%% %s" % (100 - i * 100 / 38, "calc(100% - 11px)" if i % 2 else "100%") for i in range(1, 38)
@@ -197,6 +225,8 @@ JOBS = [
     ("readme-download", page(BUTTON, 280, 50)),
     ("readme-bar-light", page(BAR, 840, 250, **LIGHT)),
     ("readme-bar-dark", page(BAR, 840, 250, **DARK)),
+    ("readme-auto-ask-light", page(ASK, 840, 236, **LIGHT)),
+    ("readme-auto-ask-dark", page(ASK, 840, 236, **DARK)),
 ]
 
 with tempfile.TemporaryDirectory() as tmp:

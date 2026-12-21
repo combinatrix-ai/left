@@ -37,6 +37,53 @@ Low quota is never coloured. Left colours what is going unused.
   <tr><th align="left">Notifications</th><td>A plan runs low, or a window resets.</td></tr>
 </table>
 
+## Auto Ask
+
+Auto Ask lets Left send messages from your accounts, so quota stops going to waste while you are away. It is off until you turn it on.
+
+**It starts your 5h windows early.** A 5h window only starts counting at your first message. If you start at 9:00 and run out at 11:00, you wait until 14:00. With Auto Ask, Left sends a short "hi" while your Mac is awake and the window is not running, so the reset comes sooner.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-auto-ask-dark.svg">
+    <img src="docs/images/readme-auto-ask-light.svg" width="840" alt="Two timelines from 7:00 to 15:00. Without Auto Ask the window starts at 9:00, you run out at 11:00 and wait three hours. With Auto Ask Left says hi at 7:00, the window resets at 12:00 and you wait one hour.">
+  </picture>
+</p>
+
+**It runs the prompts you queue.** Add work you would like done with quota you are not using. Left runs each prompt in its folder, on the account you chose or on any account with quota to spare.
+
+```
+left ask "Review the open PRs and list what blocks each one"
+left ask --repeat "Pick one TODO in the code and open a PR for it"
+git diff | left ask "Review this diff"
+```
+
+A prompt runs once, or with `--repeat` goes back to the end of the queue after each run. `left queue` lists what is waiting, and `left queue log` shows what was sent and what came back.
+
+<p align="center">
+  <img src="docs/images/readme-auto-ask-settings.png" width="620" alt="The Auto Ask tab in Settings: a switch, the schedule of rules, the queue of prompts and the history of what was sent.">
+</p>
+
+### Turn it on
+
+1. Open Settings and choose **Auto Ask**.
+2. Turn on the switch and confirm. Left asks once.
+3. Left now starts idle 5h windows. To change when it sends, from which account, and what, edit the rules under **Schedule**.
+
+### Before you turn it on
+
+**Use at your own risk.** Every message uses quota, and your plan's terms may not allow automated use.
+
+<table>
+  <tr><th align="left">Who can turn it on</th><td>Only the Settings window. The <code>left</code> command queues prompts but never switches Auto Ask on.</td></tr>
+  <tr><th align="left">When it sends</th><td>Left checks every 10 minutes while your Mac is awake. It never wakes your Mac.</td></tr>
+  <tr><th align="left">How much</th><td>At most 12 messages per account per day.</td></tr>
+  <tr><th align="left">What a prompt can do</th><td>Queued prompts run in the tool's auto mode, so they can edit files and run commands in their folder.</td></tr>
+  <tr><th align="left">Your history</th><td>A "hi" leaves no conversation, except on Antigravity, which cannot send without saving one. A queued prompt is saved as a normal conversation.</td></tr>
+  <tr><th align="left">Antigravity</th><td>Only the Gemini window is started early. The Claude and GPT window is small, and a "hi" would take a real share of it.</td></tr>
+  <tr><th align="left">Record</th><td>Left keeps a log of what it sent for 7 days.</td></tr>
+</table>
+
 ## Install
 
 1. [Download `Left.dmg`](https://github.com/combinatrix-ai/left/releases/latest/download/Left.dmg), open it and drag Left to Applications.
@@ -57,7 +104,7 @@ Left updates itself. Settings, General has **Check for Updates…** and a switch
 
 The vendor tools Left runs talk to their own services as they always do.
 
-**Auto Ask is the exception, and it is off until you turn it on.** Reading numbers sends nothing. Auto Ask, a separate feature in Settings, makes Left send messages from your accounts through the vendor tools, for example a short "hi" so that a 5h window is already running when you start work, or prompts you queued. A "hi" leaves no conversation in your history, except on Antigravity, which has no way to send without saving one. A queued prompt is saved as a normal conversation. On Antigravity only the Gemini window is started this way: the Claude and GPT window is small, and a "hi" would take a real share of it. Every message uses quota, your plan's terms may not allow automated use, and you use it at your own risk. Turning it on asks for confirmation once, and only the Settings window can turn it on: the `left` command can queue prompts but never switches it on. Left never wakes your Mac, sends at most 12 messages per account per day, and keeps a log of what it sent for 7 days.
+**Auto Ask is the exception, and it is off until you turn it on.** Reading numbers sends nothing. With [Auto Ask](#auto-ask) on, Left sends messages from your accounts through the vendor tools.
 
 <details>
 <summary>Where Left keeps its files, and how to remove it</summary>
