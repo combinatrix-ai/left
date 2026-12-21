@@ -26,6 +26,16 @@ jobs:
       - run: swift --version
       - run: swift test
 
+  app:
+    name: Build the app
+    if: github.repository == 'combinatrix-ai/left'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      # The release workflow builds this way, so a compiler difference shows up here first.
+      - run: UNIVERSAL=1 scripts/build-app.sh
+
   site:
     name: Validate website
     if: github.repository == 'combinatrix-ai/left'

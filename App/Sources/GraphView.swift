@@ -95,35 +95,48 @@ private struct OverlayChart: View {
         return isWeek ? "day \(Int(value))" : "\(Int(value))%"
     }
 
+    // The chart is built from these three pieces because Xcode 16's compiler cannot type-check it as one expression.
+    @ChartContentBuilder private var paceLine: some ChartContent {
+        LineMark(x: .value("Progress", 0), y: .value("Used", 0), series: .value("Line", "pace"))
+            .foregroundStyle(Color.gray).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        LineMark(x: .value("Progress", xMax), y: .value("Used", 100), series: .value("Line", "pace"))
+            .foregroundStyle(Color.gray).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
+    }
+
+    @ChartContentBuilder private func lines(of entry: OverlayEntry) -> some ChartContent {
+        ForEach(Array(entry.graph.segments.enumerated()), id: \.offset) { index, segment in
+            ForEach(segment, id: \.t) { point in
+                LineMark(x: .value("Progress", x(entry.graph, point.t)), y: .value("Used", point.used),
+                         series: .value("Line", "\(entry.id)#\(index)"))
+                    .foregroundStyle(entry.tint).lineStyle(StrokeStyle(lineWidth: 2.4, lineJoin: .round))
+                if segment.count == 1 {
+                    PointMark(x: .value("Progress", x(entry.graph, point.t)), y: .value("Used", point.used))
+                        .foregroundStyle(entry.tint).symbolSize(16)
+                }
+            }
+        }
+    }
+
+    @ChartContentBuilder private func latestPoint(of entry: OverlayEntry) -> some ChartContent {
+        if let latest = entry.graph.latest {
+            let progress = x(entry.graph, latest.t)
+            PointMark(x: .value("Progress", progress), y: .value("Used", latest.used))
+                .foregroundStyle(entry.tint).symbolSize(60)
+                .annotation(position: progress > xMax * 0.8 ? .leading : .trailing, spacing: 4) {
+                    Text("\(entry.name) \(Int(latest.used.rounded()))%")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(entry.tint)
+                }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(isWeek ? "Week windows" : "Month windows").font(.system(size: 13, weight: .semibold))
             Chart {
-                LineMark(x: .value("Progress", 0), y: .value("Used", 0), series: .value("Line", "pace"))
-                    .foregroundStyle(Color.gray).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                LineMark(x: .value("Progress", xMax), y: .value("Used", 100), series: .value("Line", "pace"))
-                    .foregroundStyle(Color.gray).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                paceLine
                 ForEach(entries) { entry in
-                    ForEach(Array(entry.graph.segments.enumerated()), id: \.offset) { index, segment in
-                        ForEach(segment, id: \.t) { point in
-                            LineMark(x: .value("Progress", x(entry.graph, point.t)), y: .value("Used", point.used),
-                                     series: .value("Line", "\(entry.id)#\(index)"))
-                                .foregroundStyle(entry.tint).lineStyle(StrokeStyle(lineWidth: 2.4, lineJoin: .round))
-                            if segment.count == 1 {
-                                PointMark(x: .value("Progress", x(entry.graph, point.t)), y: .value("Used", point.used))
-                                    .foregroundStyle(entry.tint).symbolSize(16)
-                            }
-                        }
-                    }
-                    if let latest = entry.graph.latest {
-                        let progress = x(entry.graph, latest.t)
-                        PointMark(x: .value("Progress", progress), y: .value("Used", latest.used))
-                            .foregroundStyle(entry.tint).symbolSize(60)
-                            .annotation(position: progress > xMax * 0.8 ? .leading : .trailing, spacing: 4) {
-                                Text("\(entry.name) \(Int(latest.used.rounded()))%")
-                                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(entry.tint)
-                            }
-                    }
+                    lines(of: entry)
+                    latestPoint(of: entry)
                 }
             }
             .chartXScale(domain: 0...xMax)
