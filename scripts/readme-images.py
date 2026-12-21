@@ -8,6 +8,7 @@ shows the same letters on every machine.
 Needs Google Chrome, pdftocairo (poppler) and svgo.
 """
 import pathlib
+import random
 import re
 import subprocess
 import sys
@@ -175,6 +176,81 @@ div{position:absolute}
 </div>
 """
 
+# The Graph window's week chart, with the three plans of the dropdown above:
+# (name, colour, % of the week gone, % used, seed of its line, where its label sits).
+PLANS = [
+    ("Codex", "#10A37F", 87.8, 47, 7, (10, 4, "start")),
+    ("Claude", "#D97757", 54.8, 31, 2, (8, 21, "start")),
+    ("Antigravity", "#4285F4", 42.3, 33, 5, (10, -4, "start")),
+]
+PLOT = dict(x=70, y=44, w=710, h=230)
+
+
+def at(progress, used):
+    return PLOT["x"] + PLOT["w"] * progress / 100, PLOT["y"] + PLOT["h"] * (1 - used / 100)
+
+
+def week_line(seed, progress, used):
+    """Use over the week so far, shaped like real use: bursts in the day, flat nights."""
+    rng = random.Random(seed)
+    steps = int(336 * progress / 100)
+    weights = [0 if i % 48 < 16 else (rng.random() * 3 if rng.random() < 0.3 else 0.1 * rng.random()) for i in range(steps)]
+    total, running, points = sum(weights), 0, [at(0, 0)]
+    for i, weight in enumerate(weights):
+        running += weight
+        points.append(at(progress * (i + 1) / steps, used * running / total))
+    return " ".join("%.1f,%.1f" % point for point in points)
+
+
+def graph():
+    parts = []
+    for used in (0, 25, 50, 75, 100):
+        x, y = at(0, used)
+        parts.append('<line class="grid" x1="%g" y1="%g" x2="%g" y2="%g"/>' % (x, y, x + PLOT["w"], y))
+        parts.append('<text class="ax" x="%g" y="%g" text-anchor="end">%d%%</text>' % (x - 10, y + 4, used))
+    for day in range(8):
+        x, y = at(day * 100 / 7, 0)
+        parts.append('<line class="grid day" x1="%g" y1="%g" x2="%g" y2="%g"/>' % (x, PLOT["y"], x, y))
+        label = "start" if day == 0 else "reset" if day == 7 else "day %d" % day
+        parts.append('<text class="ax" x="%g" y="%g" text-anchor="middle">%s</text>' % (x, y + 20, label))
+    parts.append('<line class="pace" x1="%g" y1="%g" x2="%g" y2="%g"/>' % (at(0, 0) + at(100, 100)))
+    for name, colour, progress, used, seed, (dx, dy, anchor) in PLANS:
+        x, y = at(progress, used)
+        parts.append('<polyline class="use" stroke="%s" points="%s"/>' % (colour, week_line(seed, progress, used)))
+        parts.append('<circle cx="%g" cy="%g" r="4.5" fill="%s"/>' % (x, y, colour))
+        parts.append('<text class="name" x="%g" y="%g" fill="%s" text-anchor="%s">%s %d%%</text>'
+                     % (x + dx, y + dy, colour, anchor, name, used))
+    # What the gap under the pace line means, on the plan closest to its reset.
+    progress, used = PLANS[0][2:4]
+    x, top = at(progress, progress)
+    bottom = at(progress, used)[1]
+    parts.append('<line class="gap" x1="%g" y1="%g" x2="%g" y2="%g"/>' % (x, top + 4, x, bottom - 9))
+    parts.append('<text class="unused" x="%g" y="%g" text-anchor="end">%d%% going unused</text>'
+                 % (x - 12, bottom - 22, round(progress - used)))
+    x, y = at(0, 0)
+    parts.append('<line class="pace" x1="%g" y1="%g" x2="%g" y2="%g"/>' % (x, y + 47, x + 22, y + 47))
+    parts.append('<text class="ax" x="%g" y="%g">Even pace. Under it, quota is going unused</text>' % (x + 30, y + 51))
+    return "".join(parts)
+
+
+GRAPH = (
+    """
+<style>
+text{font:12px -apple-system,"SF Pro Text",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ax{fill:__MUTED__}
+.grid{stroke:__TRACK__;stroke-width:1}
+.day{stroke-opacity:.55}
+.pace{stroke:__MUTED__;stroke-width:1.2;stroke-dasharray:5 4}
+.use{fill:none;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.name{font-weight:600}
+.gap{stroke:__YELLOW__;stroke-width:5;stroke-linecap:round}
+.unused{fill:__AMBER__;font-weight:700;font-size:15px}
+</style>
+<svg width="840" height="340" viewBox="0 0 840 340">"""
+    + graph()
+    + "</svg>"
+)
+
 # GitHub's own text colours, so the figure sits in the page in either theme.
 LIGHT = dict(INK="#1f2328", MUTED="#59636e", TRACK="#e3e3e3", FILL="#4d4d4d", YELLOW="#edc748", AMBER="#9a6f00", ORANGE="#e49141")
 DARK = dict(INK="#f0f6fc", MUTED="#9198a1", TRACK="#3a3d42", FILL="#c9ccd1", YELLOW="#f5c518", AMBER="#f5c518", ORANGE="#ff9f0a")
@@ -197,6 +273,8 @@ JOBS = [
     ("readme-download", page(BUTTON, 280, 50)),
     ("readme-bar-light", page(BAR, 840, 250, **LIGHT)),
     ("readme-bar-dark", page(BAR, 840, 250, **DARK)),
+    ("readme-graph-light", page(GRAPH, 840, 340, **LIGHT)),
+    ("readme-graph-dark", page(GRAPH, 840, 340, **DARK)),
 ]
 
 with tempfile.TemporaryDirectory() as tmp:
