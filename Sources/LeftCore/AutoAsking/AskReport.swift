@@ -15,7 +15,9 @@ public struct AskReport {
         self.accountName = accountName
     }
 
-    public func folder(_ path: String) -> String { abbreviateHome(URL(fileURLWithPath: path), home: home) }
+    public func folder(_ path: String) -> String {
+        abbreviateHome(URL(fileURLWithPath: path).resolvingSymlinksInPath(), home: home.resolvingSymlinksInPath())
+    }
 
     public func account(_ id: String?) -> String { id.map(accountName) ?? "any" }
 
