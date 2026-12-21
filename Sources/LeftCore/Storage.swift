@@ -1,0 +1,277 @@
+import Foundation
+
+/// Where left keeps things. Injectable so tests and a sandboxed app can point elsewhere.
+public struct LeftPaths: Sendable {
+    public var config: URL
+    public var cache: URL
+    public var historyDirectory: URL
+    public var notifications: URL
+
+    public init(config: URL, cache: URL, historyDirectory: URL, notifications: URL? = nil) {
+        self.config = config
+        self.cache = cache
+        self.historyDirectory = historyDirectory
+        self.notifications = notifications ?? historyDirectory.deletingLastPathComponent().appendingPathComponent("notifications.json")
+    }
+
+    public static func standard(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> LeftPaths {
+        LeftPaths(
+            config: Config.defaultURL(home: home),
+            cache: home.appendingPathComponent(".cache/left/usage.json"),
+            historyDirectory: home.appendingPathComponent("Library/Application Support/left/history"))
+    }
+}
+
+public enum LeftJSON {
+    /// Set on an encoder's `userInfo` to a `Date` to add `pace` to each window that has one.
+    public static let paceClock = CodingUserInfoKey(rawValue: "left.paceClock")!
+
+    public static func encoder(pretty: Bool = false) -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }
+
+    public static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}
+
+public struct SnapshotCache: Sendable {
+    public static let maxAge: TimeInterval = 60
+    public let url: URL
+
+    public init(url: URL) { self.url = url }
+
+    public func load() -> Snapshot? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? LeftJSON.decoder.decode(Snapshot.self, from: data)
+    }
+
+    /// The cached snapshot if it is fresh and covers every requested account, restricted to them.
+    public func fresh(for accounts: [AccountID], now: Date) -> Snapshot? {
+        guard let cached = load(), now.timeIntervalSince(cached.checkedAt) < Self.maxAge else { return nil }
+        let byAccount = Dictionary(cached.accounts.map { ($0.account, $0) }, uniquingKeysWith: { first, _ in first })
+        let covered = accounts.compactMap { byAccount[$0] }
+        return covered.count == accounts.count ? Snapshot(checkedAt: cached.checkedAt, accounts: covered) : nil
+    }
+
+    public func save(_ snapshot: Snapshot) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try LeftJSON.encoder().encode(snapshot).write(to: url, options: .atomic)
+    }
+}
+
+/// One reading of one window, as a line of `<account>.jsonl`:
+/// `{"t":"2026-12-19T12:55:03Z","window":"week","remaining":65,"resetsAt":"2026-12-23T01:50:04Z"}`
+public struct HistoryRecord: Codable, Equatable, Sendable {
+    public let t: Date
+    public let window: String
+    public let remaining: Double
+    public let resetsAt: Date?
+
+    public init(t: Date, window: String, remaining: Double, resetsAt: Date?) {
+        self.t = t
+        self.window = window
+        self.remaining = remaining
+        self.resetsAt = resetsAt
+    }
+
+    /// Percent used, the graph's y axis.
+    public var used: Double { 100 - remaining }
+}
+
+/// How one fetch of an account ended, as a line of `<account>.jsonl`:
+/// `{"t":"2026-12-19T13:10:00Z","status":"timedOut"}`. Lets a graph tell a gap from a failure.
+public enum FetchOutcome: String, Codable, Sendable, CaseIterable {
+    case ok, needsLogin, cliMissing, timedOut, folderMissing, unexpected
+}
+
+extension AccountStatus {
+    public var outcome: FetchOutcome {
+        switch self {
+        case .ok: .ok
+        case .failed(.needsLogin): .needsLogin
+        case .failed(.cliMissing): .cliMissing
+        case .failed(.timedOut): .timedOut
+        case .failed(.folderMissing): .folderMissing
+        case .failed(.unexpected): .unexpected
+        }
+    }
+}
+
+public struct HistoryOutcome: Codable, Equatable, Sendable {
+    public let t: Date
+    public let status: FetchOutcome
+
+    public init(t: Date, status: FetchOutcome) {
+        self.t = t
+        self.status = status
+    }
+}
+
+/// One line of an account's history: a window reading, or a fetch outcome. Lines with a `status` key are
+/// outcomes; every other line is a reading, so files written before outcomes existed still load.
+public enum HistoryEntry: Codable, Equatable, Sendable {
+    case sample(HistoryRecord)
+    case outcome(HistoryOutcome)
+
+    public var t: Date {
+        switch self {
+        case .sample(let record): record.t
+        case .outcome(let outcome): outcome.t
+        }
+    }
+
+    private enum Keys: String, CodingKey { case status }
+
+    public init(from decoder: Decoder) throws {
+        if try decoder.container(keyedBy: Keys.self).contains(.status) {
+            self = .outcome(try HistoryOutcome(from: decoder))
+        } else {
+            self = .sample(try HistoryRecord(from: decoder))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        switch self {
+        case .sample(let record): try record.encode(to: encoder)
+        case .outcome(let outcome): try outcome.encode(to: encoder)
+        }
+    }
+}
+
+/// The regular log of every account, one file per account. Each refresh appends a reading per window when
+/// its value changed or `interval` has passed since that window's last reading, and the fetch outcome when it
+/// changed or `interval` has passed since the last one. Lines older than `retention` are dropped on write.
+public struct HistoryStore: Sendable {
+    public static let interval: TimeInterval = 15 * 60
+    public static let retention: TimeInterval = 90 * 86400
+    public let directory: URL
+
+    public init(directory: URL) { self.directory = directory }
+
+    public func url(for account: AccountID) -> URL {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        let name = String(account.description.map { allowed.contains($0) ? $0 : "_" })
+        return directory.appendingPathComponent(name.drop { $0 == "." }.description + ".jsonl")
+    }
+
+    /// Every readable line, oldest first; a line that is neither shape is skipped.
+    public func entries(_ account: AccountID) -> [HistoryEntry] {
+        guard let text = try? String(contentsOf: url(for: account), encoding: .utf8) else { return [] }
+        return text.split(separator: "\n").compactMap { try? LeftJSON.decoder.decode(HistoryEntry.self, from: Data($0.utf8)) }
+    }
+
+    public func load(_ account: AccountID) -> [HistoryRecord] {
+        entries(account).compactMap { if case .sample(let record) = $0 { record } else { nil } }
+    }
+
+    public func outcomes(_ account: AccountID) -> [HistoryOutcome] {
+        entries(account).compactMap { if case .outcome(let outcome) = $0 { outcome } else { nil } }
+    }
+
+    /// Logs one fetch: the outcome, and a reading per window when it succeeded.
+    public func record(_ account: AccountID, status: AccountStatus, at now: Date) throws {
+        let existing = entries(account)
+        let cutoff = now.addingTimeInterval(-Self.retention)
+        let kept = existing.filter { $0.t >= cutoff }
+
+        var lastSample: [String: HistoryRecord] = [:]
+        var lastOutcome: HistoryOutcome?
+        for entry in kept {
+            switch entry {
+            case .sample(let record): lastSample[record.window] = record
+            case .outcome(let outcome): lastOutcome = outcome
+            }
+        }
+
+        var added: [HistoryEntry] = []
+        let outcome = status.outcome
+        if lastOutcome.map({ $0.status != outcome || now.timeIntervalSince($0.t) >= Self.interval }) ?? true {
+            added.append(.outcome(HistoryOutcome(t: now, status: outcome)))
+        }
+        if case .ok(_, let windows, _) = status {
+            for window in windows {
+                guard let remaining = window.remainingPercent else { continue }
+                if let last = lastSample[window.id], !Self.changed(last, remaining: remaining, resetsAt: window.resetsAt),
+                   now.timeIntervalSince(last.t) < Self.interval { continue }
+                added.append(.sample(HistoryRecord(t: now, window: window.id, remaining: remaining, resetsAt: window.resetsAt)))
+            }
+        }
+
+        if kept.count != existing.count {
+            try write(kept + added, to: account)
+        } else if !added.isEmpty {
+            try append(added, to: account)
+        }
+    }
+
+    /// A new reading is due when the value moved, or the window moved to another cycle (a reset).
+    private static func changed(_ last: HistoryRecord, remaining: Double, resetsAt: Date?) -> Bool {
+        if abs(last.remaining - remaining) >= 0.05 { return true }
+        switch (last.resetsAt, resetsAt) {
+        case (nil, nil): return false
+        case (let a?, let b?): return abs(a.timeIntervalSince(b)) > 3600
+        default: return true
+        }
+    }
+
+    private func lines(_ entries: [HistoryEntry]) throws -> String {
+        let encoder = LeftJSON.encoder()
+        return try entries.map { String(decoding: try encoder.encode($0), as: UTF8.self) + "\n" }.joined()
+    }
+
+    private func write(_ entries: [HistoryEntry], to account: AccountID) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(try lines(entries).utf8).write(to: url(for: account), options: .atomic)
+    }
+
+    private func append(_ entries: [HistoryEntry], to account: AccountID) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = url(for: account)
+        guard let handle = try? FileHandle(forUpdating: file) else {
+            try Data(try lines(entries).utf8).write(to: file, options: .atomic)
+            return
+        }
+        defer { try? handle.close() }
+        var text = try lines(entries)
+        let end = try handle.seekToEnd()
+        if end > 0 {
+            try handle.seek(toOffset: end - 1)
+            if try handle.read(upToCount: 1) != Data("\n".utf8) { text = "\n" + text }
+        }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+    }
+}
+
+public enum Refresher {
+    /// Returns the cached snapshot when it is fresh, otherwise fetches every account concurrently,
+    /// then caches the result and logs it in the history. A failing or slow account only fails itself.
+    public static func snapshot(
+        accounts: [AccountID], fetcher: some AccountFetcher, paths: LeftPaths,
+        forceRefresh: Bool, perAccountTimeout: Double = 90, now: Date = Date()
+    ) async -> Snapshot {
+        let cache = SnapshotCache(url: paths.cache)
+        if !forceRefresh, let cached = cache.fresh(for: accounts, now: now) { return cached }
+
+        let fetched = await withTaskGroup(of: (Int, AccountSnapshot).self) { group in
+            for (index, account) in accounts.enumerated() {
+                group.addTask {
+                    let status = await withTimeout(seconds: perAccountTimeout) { await fetcher.fetch(account) } ?? .failed(.timedOut)
+                    return (index, AccountSnapshot(account: account, fetchedAt: Date(), status: status))
+                }
+            }
+            return await group.reduce(into: [(Int, AccountSnapshot)]()) { $0.append($1) }
+        }
+        let snapshot = Snapshot(checkedAt: now, accounts: fetched.sorted { $0.0 < $1.0 }.map(\.1))
+        try? cache.save(snapshot)
+        let history = HistoryStore(directory: paths.historyDirectory)
+        for entry in snapshot.accounts { try? history.record(entry.account, status: entry.status, at: now) }
+        return snapshot
+    }
+}

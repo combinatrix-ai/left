@@ -1,0 +1,14 @@
+{
+ "error": {
+  "code": -32600,
+  "data": {
+   "reason": "cloudConfigBundle",
+   "errorCode": "Auth",
+   "detail": "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.",
+   "statusCode": 401,
+   "action": "relogin"
+  },
+  "message": "failed to load configuration: Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again."
+ },
+ "id": 2
+}
