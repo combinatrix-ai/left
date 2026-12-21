@@ -2,7 +2,7 @@ import AppKit
 import LeftCore
 import SwiftUI
 
-/// Schedule rules, the queue and the run log of Auto Asking.
+/// Schedule rules, the queue and the run log of Auto Ask.
 struct AutoAskingTab: View {
     let model: AppModel
     @State private var openRule: String?
@@ -59,7 +59,7 @@ struct AutoAskingTab: View {
     private var banner: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Auto Asking").fontWeight(.semibold)
+                Text("Auto Ask").fontWeight(.semibold)
                 Text("Use at your own risk. Left sends messages from your accounts when a rule below matches. Every message uses quota, and your plan's terms may not allow automated use.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

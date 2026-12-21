@@ -149,7 +149,7 @@ public struct DemoWorld: Sendable {
 }
 
 extension DemoWorld {
-    /// A queue and a run log to photograph the Auto Asking tab. Nothing is ever sent from them.
+    /// A queue and a run log to photograph the Auto Ask tab. Nothing is ever sent from them.
     public static func askSeed(now: Date, home: URL) -> (tasks: [AskTask], log: [AskLogEntry]) {
         let left = home.appendingPathComponent("repos/left").path
         let tasks = [

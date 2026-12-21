@@ -6,7 +6,7 @@ public struct LeftPaths: Sendable {
     public var cache: URL
     public var historyDirectory: URL
     public var notifications: URL
-    /// The Auto Asking queue, run log and state.
+    /// The Auto Ask queue, run log and state.
     public var asks: URL
 
     public init(config: URL, cache: URL, historyDirectory: URL, notifications: URL? = nil, asks: URL? = nil) {

@@ -30,7 +30,7 @@ final class AppModel {
     /// 640 pt; `--capture` makes it taller to photograph the whole of a scrolling tab.
     var settingsHeight: CGFloat = 640
 
-    // Auto Asking. The runner exists only outside demo mode, so a demo never sends anything.
+    // Auto Ask. The runner exists only outside demo mode, so a demo never sends anything.
     private(set) var asks: [QueuedAsk] = []
     private(set) var askLog: [AskLogEntry] = []
     private(set) var nextAskCheck: Date?
@@ -215,7 +215,7 @@ final class AppModel {
         try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
-    // MARK: Auto Asking
+    // MARK: Auto Ask
 
     private func startAsking() {
         askRunner = AskRunner(store: askStore, sender: LiveAskSender(home: home)) { [weak self] event in
@@ -291,12 +291,12 @@ final class AppModel {
         switch event {
         case .taskFinished(let prompt, let account, let outcome):
             let verb = outcome == .done ? "Done" : outcome == .stopped ? "Stopped" : "Failed"
-            Notifier.shared.deliver(title: "Auto Asking · \(verb)", body: "\(AskReport.oneLine(prompt, limit: 80)) (\(name(account)))")
+            Notifier.shared.deliver(title: "Auto Ask · \(verb)", body: "\(AskReport.oneLine(prompt, limit: 80)) (\(name(account)))")
         case .repeatStopped(let prompt):
-            Notifier.shared.deliver(title: "Auto Asking · Stopped repeating", body: "\(AskReport.oneLine(prompt, limit: 80)) failed twice in a row.")
+            Notifier.shared.deliver(title: "Auto Ask · Stopped repeating", body: "\(AskReport.oneLine(prompt, limit: 80)) failed twice in a row.")
         case .windowDidntStart(let account, let group):
             let label = group.map { "\(name(account)) · \($0)" } ?? name(account)
-            Notifier.shared.deliver(title: "Auto Asking · Didn't start", body: "\(label): the 5h window is still not running after a message.")
+            Notifier.shared.deliver(title: "Auto Ask · Didn't start", body: "\(label): the 5h window is still not running after a message.")
         }
     }
 

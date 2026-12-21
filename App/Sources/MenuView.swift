@@ -33,14 +33,14 @@ struct MenuContent: View {
         ForEach(Report.useNext(model.views, now: model.now), id: \.account.id) { AccountRow(view: $0, model: model) }
     }
 
-    /// Only while Auto Asking is on. Opens its settings tab.
+    /// Only while Auto Ask is on. Opens its settings tab.
     private var autoAskingLine: some View {
         Button {
             model.settingsTab = .autoAsking
             openSettings()
         } label: {
             HStack {
-                Text("Auto Asking").fontWeight(.medium) + Text(" · \(model.asks.count) queued")
+                Text("Auto Ask").fontWeight(.medium) + Text(" · \(model.asks.count) queued")
                 Spacer()
                 if let next = model.nextAskCheck, next > model.now { Text("next check in \(AskReport.minutes(until: next, from: model.now))") }
             }

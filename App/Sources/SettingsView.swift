@@ -12,7 +12,7 @@ enum SettingsTab: String, CaseIterable {
         case .menuBar: "Menu Bar"
         case .dropdown: "Dropdown"
         case .notifications: "Notifications"
-        case .autoAsking: "Auto Asking"
+        case .autoAsking: "Auto Ask"
         case .general: "General"
         }
     }

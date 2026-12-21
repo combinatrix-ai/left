@@ -26,7 +26,7 @@ usage: left [options]
                      read the quota once and print it (exit 0 ok, 2 failed); never logs in
   graph [key]        ASCII chart of the current week and month of each account (or one account)
   history [key|id]   the latest logged readings and fetch outcomes; --json for the raw lines
-  ask "<prompt>"     queue a prompt for Auto Asking (Settings, Auto Asking); it runs in --dir (default: here)
+  ask "<prompt>"     queue a prompt for Auto Ask (Settings, Auto Ask); it runs in --dir (default: here)
                      on --account (default: any), once, or --repeat forever; piped input is appended
   queue              the waiting tasks; `queue rm <N>` removes one, `queue clear` all, `queue log [N]` the run log
   -h, --help         this help
@@ -175,7 +175,7 @@ func pipedInput() -> String? {
     return text.isEmpty ? nil : text
 }
 
-/// `left ask`: queues one task. It never starts anything and cannot turn Auto Asking on.
+/// `left ask`: queues one task. It never starts anything and cannot turn Auto Ask on.
 func runAskCommand(_ words: [String]) -> Never {
     var repeats = false
     var accountWord: String?

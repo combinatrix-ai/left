@@ -90,9 +90,9 @@ public struct AskReport {
 
     /// The line under `left queue`.
     public func status(enabled: Bool, nextCheck: Date?) -> String {
-        guard enabled else { return "Auto Asking is off — turn it on in Settings" }
-        guard let nextCheck, nextCheck > now else { return "Auto Asking is on · Left is not running" }
-        return "Auto Asking is on · next check in \(Self.minutes(until: nextCheck, from: now))"
+        guard enabled else { return "Auto Ask is off — turn it on in Settings" }
+        guard let nextCheck, nextCheck > now else { return "Auto Ask is on · Left is not running" }
+        return "Auto Ask is on · next check in \(Self.minutes(until: nextCheck, from: now))"
     }
 
     /// `6m`, or `1h 5m`.

@@ -57,7 +57,7 @@ Left updates itself. Settings, General has **Check for Updates…** and a switch
 
 The vendor tools Left runs talk to their own services as they always do.
 
-**Auto Asking is the exception, and it is off until you turn it on.** Reading numbers sends nothing. Auto Asking, a separate feature in Settings, makes Left send messages from your accounts through the vendor tools, for example a short "hi" so that a 5h window is already running when you start work, or prompts you queued. A "hi" leaves no conversation in your history, except on Antigravity, which has no way to send without saving one. A queued prompt is saved as a normal conversation. On Antigravity only the Gemini window is started this way: the Claude and GPT window is small, and a "hi" would take a real share of it. Every message uses quota, your plan's terms may not allow automated use, and you use it at your own risk. Turning it on asks for confirmation once, and only the Settings window can turn it on: the `left` command can queue prompts but never switches it on. Left never wakes your Mac, sends at most 12 messages per account per day, and keeps a log of what it sent for 7 days.
+**Auto Ask is the exception, and it is off until you turn it on.** Reading numbers sends nothing. Auto Ask, a separate feature in Settings, makes Left send messages from your accounts through the vendor tools, for example a short "hi" so that a 5h window is already running when you start work, or prompts you queued. A "hi" leaves no conversation in your history, except on Antigravity, which has no way to send without saving one. A queued prompt is saved as a normal conversation. On Antigravity only the Gemini window is started this way: the Claude and GPT window is small, and a "hi" would take a real share of it. Every message uses quota, your plan's terms may not allow automated use, and you use it at your own risk. Turning it on asks for confirmation once, and only the Settings window can turn it on: the `left` command can queue prompts but never switches it on. Left never wakes your Mac, sends at most 12 messages per account per day, and keeps a log of what it sent for 7 days.
 
 <details>
 <summary>Where Left keeps its files, and how to remove it</summary>
@@ -65,7 +65,7 @@ The vendor tools Left runs talk to their own services as they always do.
 - Settings: `~/.config/left/config.json`.
 - Readings, kept so the graph has a history: `~/Library/Application Support/left/`.
 - The latest reading, reused for 60 seconds: `~/.cache/left/`.
-- Auto Asking's queue, log and state: `~/Library/Application Support/left/asks/`.
+- Auto Ask's queue, log and state: `~/Library/Application Support/left/asks/`.
 
 To remove Left, quit it, delete the app, and delete `~/.config/left`, `~/Library/Application Support/left` and `~/.cache/left`.
 
@@ -81,11 +81,11 @@ left -v           every window, reset times and pace
 left --json       the raw readings
 left accounts     the accounts Left knows
 left graph        this week and month as a text chart
-left ask "..."    queue a prompt for Auto Asking
+left ask "..."    queue a prompt for Auto Ask
 left queue        the queued prompts
 ```
 
-`left ask [--repeat] [--account <key|id>] [--dir <path>] "<prompt>"` adds a prompt to the queue, to run once or repeat forever, in `--dir` (default: the current folder), on one account or any. Piped input is appended to the prompt, as in `git diff | left ask "Review this diff"`. `left queue rm <N>`, `left queue clear` and `left queue log [N]` edit the queue and show what was sent. Only the running app sends anything, and only when Auto Asking is on in Settings.
+`left ask [--repeat] [--account <key|id>] [--dir <path>] "<prompt>"` adds a prompt to the queue, to run once or repeat forever, in `--dir` (default: the current folder), on one account or any. Piped input is appended to the prompt, as in `git diff | left ask "Review this diff"`. `left queue rm <N>`, `left queue clear` and `left queue log [N]` edit the queue and show what was sent. Only the running app sends anything, and only when Auto Ask is on in Settings.
 
 `left --help` lists the rest.
 
