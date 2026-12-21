@@ -80,7 +80,9 @@ public enum AskPlanner {
     private static func targets(_ trigger: AskTrigger, view: AccountView) -> [String?] {
         guard trigger == .windowIdle else { return [nil] }
         var groups: [String?] = []
-        for window in view.allWindows where window.span == .fiveHour && window.state == .unused && !groups.contains(window.group) {
+        // Antigravity's "Claude and GPT" window is too small to spend on a message that only starts it.
+        for window in view.allWindows where window.span == .fiveHour && window.state == .unused
+            && window.id != AntigravityUsageParser.smallFiveHourID && !groups.contains(window.group) {
             groups.append(window.group)
         }
         return groups

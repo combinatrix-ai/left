@@ -214,26 +214,20 @@ private func grouped(_ gemini: WindowState, _ other: WindowState) -> [QuotaWindo
      QuotaWindow(id: "cgpt-week", span: .week, group: "Claude and GPT", state: .active(remainingPercent: 50, resetsAt: monday9.addingTimeInterval(3 * 86400)))]
 }
 
-@Test func aDisabledGroupIsSkippedAndTheIdleOneIsStarted() {
+@Test func anIdleGeminiWindowIsStartedWithItsGroup() {
+    #expect(plan([rule(.windowIdle)], [(agy, grouped(.unused, .unused))]).map(\.action) == [.startWindow(group: "Gemini")])
+}
+
+@Test func theSmallClaudeAndGPTWindowIsNeverStarted() {
     let windows = grouped(.disabled(reason: "weekly limit"), .unused)
-    #expect(plan([rule(.windowIdle)], [(agy, windows)]).map(\.action) == [.startWindow(group: "Claude and GPT")])
+    #expect(plan([rule(.windowIdle)], [(agy, windows)]).isEmpty)
+    #expect(plan([rule(.windowIdle, .account(agy.description))], [(agy, windows)]).isEmpty)
 }
 
-@Test func bothGroupsIdleStartsOneNowAndTheOtherAtALaterCheck() {
-    let windows = grouped(.unused, .unused)
-    #expect(plan([rule(.windowIdle)], [(agy, windows)]).map(\.action) == [.startWindow(group: "Gemini")])
-    var state = AskState()
-    state.day = "2026-12-21"
-    state.awaiting = [AskTarget(account: agy.description, group: "Gemini").key: .init(ruleID: "r", sentAt: monday9, group: "Gemini")]
-    #expect(plan([rule(.windowIdle)], [(agy, windows)], state: state).map(\.action) == [.startWindow(group: "Claude and GPT")])
-}
-
-@Test func aGroupThatDidNotStartIsLockedOutWithoutBlockingTheOther() {
+@Test func aGroupThatDidNotStartIsLockedOut() {
     var state = AskState()
     state.day = "2026-12-21"
     state.lockedOut = [AskState.lockKey(rule: "r", target: AskTarget(account: agy.description, group: "Gemini"))]
-    #expect(plan([rule(.windowIdle)], [(agy, grouped(.unused, .unused))], state: state).map(\.action) == [.startWindow(group: "Claude and GPT")])
-    state.lockedOut.insert(AskState.lockKey(rule: "r", target: AskTarget(account: agy.description, group: "Claude and GPT")))
     #expect(plan([rule(.windowIdle)], [(agy, grouped(.unused, .unused))], state: state).isEmpty)
 }
 

@@ -161,7 +161,7 @@ extension DemoWorld {
             AskLogEntry(t: now.addingTimeInterval(-hoursAgo * 3600), account: account.description, what: what, outcome: outcome, reply: reply)
         }
         let log = [
-            entry(26, antigravity, .startWindow(group: "Claude and GPT"), .didntStart),
+            entry(26, antigravity, .startWindow(group: "Gemini"), .didntStart),
             entry(5.2, claudePersonal, .startWindow(group: nil), .ok),
             entry(5, codexPersonal, .prompt("Summarize yesterday's commits", directory: left), .done,
                   "Yesterday: 6 commits. The parser now keeps trailing lines, the settings window gained a tab, and two tests were renamed."),

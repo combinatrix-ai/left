@@ -247,7 +247,7 @@ private func groupedReading(at time: Date, gemini: WindowState, other: WindowSta
     return Snapshot(checkedAt: time, accounts: [AccountSnapshot(account: agy, fetchedAt: time, status: .ok(plan: nil, windows: windows, credits: []))])
 }
 
-@Test func aGroupThatDidNotStartIsReportedAndLockedOutWhileTheOtherGroupStillGoes() async {
+@Test func aGroupThatDidNotStartIsReportedAndLockedOut() async {
     let store = tempStore()
     let sender = FakeSender([AskResult(.ok), AskResult(.ok)])
     let events = Events()
@@ -259,8 +259,8 @@ private func groupedReading(at time: Date, gemini: WindowState, other: WindowSta
     await go(0)
     await go(10)
     await go(20)
-    #expect(sender.requests.map(\.kind) == [.startWindow(group: "Gemini"), .startWindow(group: "Claude and GPT")])
-    #expect(events.all == [.windowDidntStart(account: agy, group: "Gemini"), .windowDidntStart(account: agy, group: "Claude and GPT")])
+    #expect(sender.requests.map(\.kind) == [.startWindow(group: "Gemini")])
+    #expect(events.all == [.windowDidntStart(account: agy, group: "Gemini")])
     #expect(store.log.entries().map(\.what).contains(.startWindow(group: "Gemini")))
 }
 

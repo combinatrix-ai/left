@@ -13,6 +13,9 @@ public enum AntigravityUsageParser {
         return .ok(plan: nil, windows: windows, credits: [])
     }
 
+    /// The 5h window of the "Claude and GPT" group. It is small: one "hi" took about 3% of it and 1.5% of its week.
+    public static let smallFiveHourID = "cgpt-5h"
+
     private static let ids = [
         "gemini-weekly": ("gemini-week", WindowSpan.week), "gemini-5h": ("gemini-5h", .fiveHour),
         "3p-weekly": ("cgpt-week", .week), "3p-5h": ("cgpt-5h", .fiveHour),
