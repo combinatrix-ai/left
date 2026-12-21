@@ -2,7 +2,7 @@ import AppKit
 import LeftCore
 
 /// Draws the menubar title. An image (not SwiftUI text) because the menubar tints text itself
-/// and would drop the yellow/red; the drawing handler runs per appearance, so light and dark both read.
+/// and would drop the yellow and orange; the drawing handler runs per appearance, so light and dark both read.
 enum TitleImage {
     private static let height: CGFloat = 22
 
@@ -13,20 +13,12 @@ enum TitleImage {
         }
     }
 
-    private static func color(_ severity: Severity) -> NSColor {
-        switch severity {
-        case .ok: .labelColor
-        case .warn: .systemYellow
-        case .crit: .systemRed
-        }
-    }
-
     private static func text(_ lines: [[TitleLabel.Run]]) -> NSImage {
         let stacked = lines.count > 1
         let font = NSFont.monospacedDigitSystemFont(ofSize: stacked ? 9.5 : 13, weight: stacked ? .semibold : .medium)
         let logoSize: CGFloat = stacked ? 9.5 : 12
 
-        func tint(_ run: TitleLabel.Run) -> NSColor { run.tint.map { NSColor(hex: $0) } ?? color(run.severity) }
+        func tint(_ run: TitleLabel.Run) -> NSColor { run.tint.map { NSColor(hex: $0) } ?? run.severity.textColor }
         func attributed(_ run: TitleLabel.Run, coloured: Bool) -> NSAttributedString {
             var attributes: [NSAttributedString.Key: Any] = [.font: font]
             if coloured { attributes[.foregroundColor] = tint(run) }
@@ -70,7 +62,7 @@ enum TitleImage {
     }
 
     /// Bars stack in columns of up to `perColumn`; past that, columns are balanced (5 at 3 → 3 + 2).
-    /// With no room for keys, each bar is filled with its account colour; yellow and red (quota going unused) still win.
+    /// With no room for keys, each bar is filled with its account colour; yellow and orange (quota going unused) still win.
     private static func barsImage(_ bars: [TitleLabel.Bar], perColumn: Int) -> NSImage {
         let perColumn = min(max(perColumn, 1), 4)
         let columns = max(1, (bars.count + perColumn - 1) / perColumn)
@@ -97,7 +89,7 @@ enum TitleImage {
                 var fill = track
                 fill.size.width = max(barHeight, track.width * min(max(bar.fraction, 0), 1))
                 let tint = bar.tint.map { NSColor(hex: $0) } ?? .labelColor
-                (bar.severity == .ok ? tint : color(bar.severity)).setFill()
+                (bar.severity == .ok ? tint : bar.severity.fillColor).setFill()
                 NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill()
             }
             return true

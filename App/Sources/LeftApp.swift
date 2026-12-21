@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if DebugOptions.selfTestWindows {
             Task { await SelfTest.run(shell: shell) }
         }
+        if !DebugOptions.demo, !DebugOptions.selfTestWindows {
+            Task { LoginItemPrompt.askIfNeeded() }
+        }
     }
 }
 

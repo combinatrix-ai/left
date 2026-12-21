@@ -16,6 +16,11 @@ enum DebugCapture {
         if let button = shell.statusItem.button { saveTitle(button, to: directory.appendingPathComponent("menubar-title.png")) }
 
         captureMenu(model: model, to: directory.appendingPathComponent("menu.png"))
+        captureMenu(model: model, dark: true, to: directory.appendingPathComponent("menu-dark.png"))
+
+        let prompt = LoginItemPrompt.makeAlert()
+        prompt.layout()
+        save(prompt.window, to: directory.appendingPathComponent("login-prompt.png"))
 
         // The small line chart under each row is off by default; photograph it too.
         model.update { $0.display.showGraph = true }
@@ -90,11 +95,12 @@ enum DebugCapture {
 
     /// The dropdown's SwiftUI content, laid out in a window parked off-screen. A real click on the menubar
     /// item needs a visible menubar, which a headless build host may not have.
-    private static func captureMenu(model: AppModel, to url: URL) {
+    private static func captureMenu(model: AppModel, dark: Bool = false, to url: URL) {
         let host = NSHostingView(rootView: MenuContent(model: model).background(Color(nsColor: .windowBackgroundColor)))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
+        if dark { window.appearance = NSAppearance(named: .darkAqua) }
         window.setFrameOrigin(NSPoint(x: -20000, y: 0))
         window.orderFront(nil)
         host.layoutSubtreeIfNeeded()
