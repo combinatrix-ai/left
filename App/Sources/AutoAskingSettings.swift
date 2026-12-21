@@ -30,6 +30,7 @@ struct AutoAskingTab: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 9)
                         .overlay(alignment: .top) { Divider() }
                 }
+                SettingsHelp(text: "A \"hi\" leaves no conversation in your history, except on Antigravity.")
                 header("Queue", note: "\(model.asks.count) waiting")
                 SettingsGroup {
                     if model.asks.isEmpty {
@@ -39,7 +40,7 @@ struct AutoAskingTab: View {
                     ForEach(model.asks) { queued in queueRow(queued) }
                     addRow
                 }
-                SettingsHelp(text: "Top first, in Auto mode inside their folder. A repeating task goes to the back of the queue after each run, and stops after failing twice in a row. From the terminal: left ask \"…\"")
+                SettingsHelp(text: "Top first, in Auto mode inside their folder, saved as a normal conversation. A repeating task goes to the back of the queue after each run, and stops after failing twice in a row. From the terminal: left ask \"…\"")
                 header("History", note: "Last 7 days")
                 SettingsGroup {
                     if model.askLog.isEmpty {
