@@ -66,7 +66,7 @@ private func task(_ prompt: String, account: AccountID? = nil) -> AskTask {
 @Test func anIdleFiveHourWindowGetsAHi() {
     let plans = plan([rule(.windowIdle)], [(claude, [idle5h, wastingWeek]), (acme, [running5h, steadyWeek])])
     #expect(plans.map(\.account) == [claude])
-    #expect(plans.map(\.action) == [.startWindow])
+    #expect(plans.map(\.action) == [.startWindow(group: nil)])
 }
 
 @Test func windowIdleSkipsAccountsThatCannotStartAWindow() {
@@ -138,7 +138,7 @@ private func task(_ prompt: String, account: AccountID? = nil) -> AskTask {
 
 @Test func anEmptyQueueSendsHiOrNothingAsTheRuleSays() {
     let accounts = [(claude, [idle5h, steadyWeek])]
-    #expect(plan([rule(.windowIdle, .allWithFiveHour, .nextTask(ifEmpty: .hi))], accounts).map(\.action) == [.startWindow])
+    #expect(plan([rule(.windowIdle, .allWithFiveHour, .nextTask(ifEmpty: .hi))], accounts).map(\.action) == [.startWindow(group: nil)])
     #expect(plan([rule(.windowIdle, .allWithFiveHour, .nextTask(ifEmpty: .nothing))], accounts).isEmpty)
 }
 
@@ -177,7 +177,7 @@ private func task(_ prompt: String, account: AccountID? = nil) -> AskTask {
 @Test func aHiThatDidNotStartTheWindowIsNotRepeatedForThatRuleToday() {
     var state = AskState()
     state.day = "2026-12-21"
-    state.lockedOut = [AskState.lockKey(rule: "r", account: claude.description)]
+    state.lockedOut = [AskState.lockKey(rule: "r", target: AskTarget(account: claude.description))]
     let accounts = [(claude, [idle5h, steadyWeek])]
     #expect(plan([rule(.windowIdle)], accounts, state: state).isEmpty)
     #expect(plan([rule(.windowIdle, id: "other")], accounts, state: state).count == 1)
@@ -202,4 +202,42 @@ private func task(_ prompt: String, account: AccountID? = nil) -> AskTask {
     let plans = AskPlanner.plan(
         config: config, snapshot: broken, accounts: hidden.resolve(discovered: [acme, claude]), queue: [], state: AskState(), now: monday9, calendar: utc)
     #expect(plans.isEmpty)
+}
+
+// MARK: Quota groups (Antigravity)
+
+private let agy = AccountID(kind: .antigravity, dir: nil)
+private func grouped(_ gemini: WindowState, _ other: WindowState) -> [QuotaWindow] {
+    [QuotaWindow(id: "gemini-5h", span: .fiveHour, group: "Gemini", state: gemini),
+     QuotaWindow(id: "gemini-week", span: .week, group: "Gemini", state: .active(remainingPercent: 50, resetsAt: monday9.addingTimeInterval(3 * 86400))),
+     QuotaWindow(id: "cgpt-5h", span: .fiveHour, group: "Claude and GPT", state: other),
+     QuotaWindow(id: "cgpt-week", span: .week, group: "Claude and GPT", state: .active(remainingPercent: 50, resetsAt: monday9.addingTimeInterval(3 * 86400)))]
+}
+
+@Test func aDisabledGroupIsSkippedAndTheIdleOneIsStarted() {
+    let windows = grouped(.disabled(reason: "weekly limit"), .unused)
+    #expect(plan([rule(.windowIdle)], [(agy, windows)]).map(\.action) == [.startWindow(group: "Claude and GPT")])
+}
+
+@Test func bothGroupsIdleStartsOneNowAndTheOtherAtALaterCheck() {
+    let windows = grouped(.unused, .unused)
+    #expect(plan([rule(.windowIdle)], [(agy, windows)]).map(\.action) == [.startWindow(group: "Gemini")])
+    var state = AskState()
+    state.day = "2026-12-21"
+    state.awaiting = [AskTarget(account: agy.description, group: "Gemini").key: .init(ruleID: "r", sentAt: monday9, group: "Gemini")]
+    #expect(plan([rule(.windowIdle)], [(agy, windows)], state: state).map(\.action) == [.startWindow(group: "Claude and GPT")])
+}
+
+@Test func aGroupThatDidNotStartIsLockedOutWithoutBlockingTheOther() {
+    var state = AskState()
+    state.day = "2026-12-21"
+    state.lockedOut = [AskState.lockKey(rule: "r", target: AskTarget(account: agy.description, group: "Gemini"))]
+    #expect(plan([rule(.windowIdle)], [(agy, grouped(.unused, .unused))], state: state).map(\.action) == [.startWindow(group: "Claude and GPT")])
+    state.lockedOut.insert(AskState.lockKey(rule: "r", target: AskTarget(account: agy.description, group: "Claude and GPT")))
+    #expect(plan([rule(.windowIdle)], [(agy, grouped(.unused, .unused))], state: state).isEmpty)
+}
+
+@Test func noIdleGroupMeansNoStart() {
+    let windows = grouped(.disabled(reason: "weekly limit"), .active(remainingPercent: 90, resetsAt: monday9.addingTimeInterval(3600)))
+    #expect(plan([rule(.windowIdle)], [(agy, windows)]).isEmpty)
 }

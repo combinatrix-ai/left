@@ -40,9 +40,14 @@ public struct AskReport {
 
     public func what(_ what: AskWhat, limit: Int = 48) -> String {
         switch what {
-        case .startWindow: "Started the 5h window"
+        case .startWindow(let group): Self.started(group)
         case .prompt(let text, let directory): "\(Self.oneLine(text, limit: limit)) in \(folder(directory))"
         }
+    }
+
+    /// `Started the 5h window`, with the quota group after a dot where there is one.
+    public static func started(_ group: String?) -> String {
+        "Started the 5h window" + (group.map { " · \($0)" } ?? "")
     }
 
     /// `Today 12:02`, `Yesterday 09:40`, `Dec 19 09:40`.
@@ -76,7 +81,7 @@ public struct AskReport {
     public func logDetail(_ entry: AskLogEntry) -> String {
         var lines = ["\(time(entry.t)) · \(account(entry.account)) · \(outcome(entry.outcome))"]
         switch entry.what {
-        case .startWindow: lines.append("Started the 5h window")
+        case .startWindow(let group): lines.append(Self.started(group))
         case .prompt(let text, let directory): lines += ["Folder: \(folder(directory))", "Prompt: \(text)"]
         }
         if let reply = entry.reply, !reply.isEmpty { lines += ["", reply] }

@@ -67,7 +67,7 @@ private func check(_ runner: AskRunner, _ config: AutoAskingConfig, _ snapshot: 
     let events = Events()
     await check(runner(store, FakeSender([AskResult(.ok)]), events), config(), reading(at: t0, idle))
     #expect(store.log.entries().map(\.outcome) == [.ok])
-    #expect(store.log.entries().first?.what == .startWindow)
+    #expect(store.log.entries().first?.what == .startWindow(group: nil))
     #expect(events.all.isEmpty)
 }
 
@@ -81,7 +81,7 @@ private func check(_ runner: AskRunner, _ config: AutoAskingConfig, _ snapshot: 
     await check(runner, config(), reading(at: t0.addingTimeInterval(1200), idle), at: t0.addingTimeInterval(1200))
     #expect(sender.requests.count == 1)
     #expect(store.log.entries().map(\.outcome) == [.ok, .didntStart])
-    #expect(events.all == [.windowDidntStart(account: claude)])
+    #expect(events.all == [.windowDidntStart(account: claude, group: nil)])
 }
 
 @Test func aWindowThatStartedRaisesNoComplaint() async {
@@ -176,8 +176,8 @@ private func check(_ runner: AskRunner, _ config: AutoAskingConfig, _ snapshot: 
 
 @Test func theLogKeepsSevenDays() throws {
     let log = tempStore().log
-    try log.append(AskLogEntry(t: t0.addingTimeInterval(-8 * 86400), account: "claude", what: .startWindow, outcome: .ok), now: t0.addingTimeInterval(-8 * 86400))
-    try log.append(AskLogEntry(t: t0, account: "claude", what: .startWindow, outcome: .ok), now: t0)
+    try log.append(AskLogEntry(t: t0.addingTimeInterval(-8 * 86400), account: "claude", what: .startWindow(group: nil), outcome: .ok), now: t0.addingTimeInterval(-8 * 86400))
+    try log.append(AskLogEntry(t: t0, account: "claude", what: .startWindow(group: nil), outcome: .ok), now: t0)
     #expect(log.entries().count == 1)
 }
 
@@ -204,7 +204,7 @@ private func check(_ runner: AskRunner, _ config: AutoAskingConfig, _ snapshot: 
 }
 
 @Test func claudeIsCalledTheWayTheBriefSays() {
-    let hi = AskCommandLine.make(AskRequest(account: claude, kind: .startWindow), home: URL(fileURLWithPath: "/h"))
+    let hi = AskCommandLine.make(AskRequest(account: claude, kind: .startWindow(group: nil)), home: URL(fileURLWithPath: "/h"))
     #expect(hi.arguments == ["-p", "hi", "--model", "haiku", "--no-session-persistence", "--tools", "", "--setting-sources", "",
                              "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", "Reply with OK.", "--output-format", "json"])
     let acme = AccountID(kind: .claude, dir: "~/.claude-acme")
@@ -221,7 +221,7 @@ private func check(_ runner: AskRunner, _ config: AutoAskingConfig, _ snapshot: 
     #expect(result(#"{"type":"result","is_error":true,"result":"Rate limited","permission_denials":[]}"#) == AskResult(.failed, reply: "Rate limited"))
     #expect(result(#"{"type":"result","is_error":false,"result":"Could not","permission_denials":[{"tool_name":"Bash"}]}"#).outcome == .stopped)
     #expect(result("", status: 1).outcome == .failed)
-    #expect(result(#"{"type":"result","is_error":false,"result":"OK","permission_denials":[]}"#, kind: .startWindow) == AskResult(.ok))
+    #expect(result(#"{"type":"result","is_error":false,"result":"OK","permission_denials":[]}"#, kind: .startWindow(group: nil)) == AskResult(.ok))
 }
 
 @Test func theQueueTableShowsAccountNameOrAny() throws {
@@ -233,4 +233,96 @@ private func check(_ runner: AskRunner, _ config: AutoAskingConfig, _ snapshot: 
     #expect(lines[0].hasPrefix("#  TASK"))
     #expect(lines[1].contains("any") && lines[1].contains("~/repos/left") && lines[1].contains("once"))
     #expect(lines[2].contains("Claude (Personal)") && lines[2].contains("repeat") && lines[2].hasSuffix("4"))
+}
+
+// MARK: Quota groups (Antigravity)
+
+private let agy = AccountID(kind: .antigravity, dir: nil)
+private func groupedReading(at time: Date, gemini: WindowState, other: WindowState) -> Snapshot {
+    let week = WindowState.active(remainingPercent: 50, resetsAt: t0.addingTimeInterval(3 * 86400))
+    let windows = [QuotaWindow(id: "gemini-5h", span: .fiveHour, group: "Gemini", state: gemini),
+                   QuotaWindow(id: "gemini-week", span: .week, group: "Gemini", state: week),
+                   QuotaWindow(id: "cgpt-5h", span: .fiveHour, group: "Claude and GPT", state: other),
+                   QuotaWindow(id: "cgpt-week", span: .week, group: "Claude and GPT", state: week)]
+    return Snapshot(checkedAt: time, accounts: [AccountSnapshot(account: agy, fetchedAt: time, status: .ok(plan: nil, windows: windows, credits: []))])
+}
+
+@Test func aGroupThatDidNotStartIsReportedAndLockedOutWhileTheOtherGroupStillGoes() async {
+    let store = tempStore()
+    let sender = FakeSender([AskResult(.ok), AskResult(.ok)])
+    let events = Events()
+    let runner = runner(store, sender, events)
+    func go(_ minutes: Double) async {
+        let now = t0.addingTimeInterval(minutes * 60)
+        await runner.check(config: config(), snapshot: groupedReading(at: now, gemini: .unused, other: .unused), accounts: Config().resolve(discovered: [agy]), now: now)
+    }
+    await go(0)
+    await go(10)
+    await go(20)
+    #expect(sender.requests.map(\.kind) == [.startWindow(group: "Gemini"), .startWindow(group: "Claude and GPT")])
+    #expect(events.all == [.windowDidntStart(account: agy, group: "Gemini"), .windowDidntStart(account: agy, group: "Claude and GPT")])
+    #expect(store.log.entries().map(\.what).contains(.startWindow(group: "Gemini")))
+}
+
+@Test func aGroupWhoseWindowStartedRaisesNoComplaintEvenIfTheOtherIsStillIdle() async {
+    let store = tempStore()
+    let events = Events()
+    let runner = runner(store, FakeSender([AskResult(.ok)]), events)
+    let running = WindowState.active(remainingPercent: 97, resetsAt: t0.addingTimeInterval(5 * 3600))
+    await runner.check(config: config(), snapshot: groupedReading(at: t0, gemini: .unused, other: .disabled(reason: "x")), accounts: Config().resolve(discovered: [agy]), now: t0)
+    let later = t0.addingTimeInterval(600)
+    await runner.check(config: config(), snapshot: groupedReading(at: later, gemini: running, other: .unused), accounts: Config().resolve(discovered: [agy]), now: later)
+    #expect(events.all.isEmpty)
+}
+
+@Test func theStartLineNamesTheGroup() {
+    let report = AskReport(home: URL(fileURLWithPath: "/h"), now: t0, calendar: utc, accountName: { $0 })
+    #expect(report.what(.startWindow(group: "Claude and GPT")) == "Started the 5h window · Claude and GPT")
+    #expect(report.what(.startWindow(group: nil)) == "Started the 5h window")
+}
+
+@Test func oldLogAndStateFilesStillDecode() throws {
+    let what = try LeftJSON.decoder.decode(AskWhat.self, from: Data(#"{"kind":"startWindow"}"#.utf8))
+    #expect(what == .startWindow(group: nil))
+    let state = try LeftJSON.decoder.decode(AskState.self, from: Data(#"{"day":"2026-12-21","sends":{},"fired":[],"lockedOut":["r|claude"],"awaiting":{"claude":{"ruleID":"r","sentAt":"2026-12-21T09:00:00Z"}}}"#.utf8))
+    #expect(state.awaiting["claude"]?.group == nil)
+}
+
+// MARK: Choosing the Antigravity model
+
+private let agyModels = """
+Fetching available models...
+gemini-4-neon-high\tGemini Neon (High)
+gemini-4-neon-low\tGemini Neon (Low)
+gemini-helium-low\tGemini Helium (Low)
+gemini-pro-orchestrator\tOrchestrator (Carbon)
+claude-opus-5-5-low\tClaude Opus 5.5 (Low)
+claude-opus-5-5-high\tClaude Opus 5.5 (High)
+claude-sonnet-5-5-low\tClaude Sonnet 5.5 (Low)
+claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)
+
+"""
+
+@Test func theLightestModelOfEachGroupIsChosen() {
+    #expect(AntigravityModels.lightest(in: agyModels, group: "Claude and GPT") == "claude-sonnet-5-5-low")
+    #expect(AntigravityModels.lightest(in: agyModels, group: "Gemini") == "gemini-4-neon-low")
+    #expect(AntigravityModels.ids(in: agyModels, group: "Claude and GPT").count == 4)
+}
+
+@Test func theWordPreferenceIsHaikuFlashMiniSonnet() {
+    let out = "claude-sonnet-x-low\tA\ngpt-mini-low\tB\nclaude-haiku-x-low\tC\ngemini-flash-low\tD\ngemini-flash-high\tE\n"
+    #expect(AntigravityModels.lightest(in: out, group: "Claude and GPT") == "claude-haiku-x-low")
+    #expect(AntigravityModels.lightest(in: "gpt-mini-low\tB\nclaude-sonnet-x-low\tA\n", group: "Claude and GPT") == "gpt-mini-low")
+    #expect(AntigravityModels.lightest(in: out, group: "Gemini") == "gemini-flash-low")
+}
+
+@Test func noModelForTheGroupGivesNil() {
+    #expect(AntigravityModels.lightest(in: "Fetching available models...\ngemini-a-low\tA\n", group: "Claude and GPT") == nil)
+    #expect(AntigravityModels.lightest(in: "", group: "Gemini") == nil)
+}
+
+@Test func theHiPassesTheChosenModelToAgy() {
+    let request = AskRequest(account: agy, kind: .startWindow(group: "Claude and GPT"))
+    #expect(AskCommandLine.make(request, home: URL(fileURLWithPath: "/h"), model: "claude-sonnet-5-5-low").arguments == ["-p", "hi", "--model", "claude-sonnet-5-5-low"])
+    #expect(AskCommandLine.make(request, home: URL(fileURLWithPath: "/h")).arguments == ["-p", "hi"])
 }

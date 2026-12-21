@@ -1,7 +1,8 @@
 import Foundation
 
 public enum AskKind: Equatable, Sendable {
-    case startWindow
+    /// `group`: the Antigravity quota group to start; the "hi" goes to a model of that group.
+    case startWindow(group: String?)
     case prompt(String, directory: String)
 }
 
@@ -39,7 +40,8 @@ enum AskCommandLine {
         let environment: [String: String?]
     }
 
-    static func make(_ request: AskRequest, home: URL) -> Command {
+    /// `model` is the Antigravity model a group's "hi" goes to; other accounts ignore it.
+    static func make(_ request: AskRequest, home: URL, model: String? = nil) -> Command {
         let hi: Bool
         let prompt: String
         switch request.kind {
@@ -57,9 +59,41 @@ enum AskCommandLine {
             let args = hi ? ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", prompt] : ["exec", "--skip-git-repo-check", "--approve-for-me", prompt]
             return Command(executable: "codex", arguments: args, environment: ["CODEX_HOME": request.account.absoluteDir(home: home)])
         case .antigravity:
-            let args = hi ? ["-p", prompt] : ["-p", prompt, "--mode", "auto", "--output-format", "json"]
+            let args = hi ? ["-p", prompt] + (model.map { ["--model", $0] } ?? []) : ["-p", prompt, "--mode", "auto", "--output-format", "json"]
             return Command(executable: "agy", arguments: args, environment: ["AGY_CLI_DISABLE_AUTO_UPDATE": "true"])
         }
+    }
+}
+
+extension AskKind {
+    var isStart: Bool {
+        if case .startWindow = self { return true }
+        return false
+    }
+}
+
+/// Which `agy` model starts a quota group's window. Pure, so the choice can be tested on real `agy models` output.
+enum AntigravityModels {
+    /// Ids in `group`, from `agy models` output (`<id>\t<display name>` per line, after a "Fetching…" line).
+    /// "Gemini" holds the `gemini-` ids; any other group holds the rest.
+    static func ids(in output: String, group: String) -> [String] {
+        let isGemini = group.lowercased() == "gemini"
+        return output.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            guard line.contains("\t"), let id = line.split(separator: "\t").first.map({ $0.trimmingCharacters(in: .whitespaces) }),
+                  !id.isEmpty, id.hasPrefix("gemini-") == isGemini else { return nil }
+            return id
+        }
+    }
+
+    /// The lightest model of the group: a `-low` one if any, preferring haiku, flash, mini, then sonnet, else the first.
+    static func lightest(in output: String, group: String) -> String? {
+        let all = ids(in: output, group: group)
+        let pool = all.filter { $0.hasSuffix("-low") }
+        let candidates = pool.isEmpty ? all : pool
+        for word in ["haiku", "flash", "mini", "sonnet"] {
+            if let match = candidates.first(where: { $0.contains(word) }) { return match }
+        }
+        return candidates.first
     }
 }
 
@@ -68,7 +102,7 @@ enum AskReply {
     static let maxLength = 20_000
 
     static func interpret(_ request: AskRequest, status: Int32, output: Data) -> AskResult {
-        let isHi = request.kind == .startWindow
+        let isHi = request.kind.isStart
         let raw = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         var text = raw
         var failed = status != 0
@@ -99,13 +133,20 @@ public struct LiveAskSender: AskSender {
     public var home: URL
     public var startTimeout: Double = 120
     public var taskTimeout: Double = 30 * 60
+    public var modelsTimeout: Double = 20
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.home = home
     }
 
     public func send(_ request: AskRequest) async -> AskResult {
-        let command = AskCommandLine.make(request, home: home)
+        var model: String?
+        if request.account.kind == .antigravity, case .startWindow(let group?) = request.kind {
+            let (id, failure) = await antigravityModel(group: group)
+            if let failure { return failure }
+            model = id
+        }
+        let command = AskCommandLine.make(request, home: home, model: model)
         guard let executable = Executables.find(command.executable) else { return AskResult(.failed, reply: "\(command.executable) is not installed") }
         if request.account.kind != .antigravity, let dir = request.account.absoluteDir(home: home), !Self.isDirectory(dir) {
             return AskResult(.failed, reply: "\(request.account.dir ?? dir) does not exist")
@@ -137,6 +178,25 @@ public struct LiveAskSender: AskSender {
             return AskReply.interpret(request, status: status, output: output)
         } catch {
             return AskResult(.failed, reply: "\(error)")
+        }
+    }
+
+    /// Asks `agy models` for a model of the group. Sends nothing to a model.
+    private func antigravityModel(group: String) async -> (model: String?, failure: AskResult?) {
+        guard let agy = Executables.find("agy") else { return (nil, AskResult(.failed, reply: "agy is not installed")) }
+        let spec = SpawnSpec(
+            executable: agy, arguments: ["models"], environment: ["AGY_CLI_DISABLE_AUTO_UPDATE": "true"],
+            workingDirectory: FileManager.default.temporaryDirectory)
+        do {
+            guard let (status, output) = try await runCapturing(spec, timeout: modelsTimeout), status == 0 else {
+                return (nil, AskResult(.failed, reply: "agy models failed, so no \(group) model was chosen"))
+            }
+            guard let id = AntigravityModels.lightest(in: String(decoding: output, as: UTF8.self), group: group) else {
+                return (nil, AskResult(.failed, reply: "No \(group) model found in agy models"))
+            }
+            return (id, nil)
+        } catch {
+            return (nil, AskResult(.failed, reply: "\(error)"))
         }
     }
 

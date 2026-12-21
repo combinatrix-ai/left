@@ -161,13 +161,13 @@ extension DemoWorld {
             AskLogEntry(t: now.addingTimeInterval(-hoursAgo * 3600), account: account.description, what: what, outcome: outcome, reply: reply)
         }
         let log = [
-            entry(26, antigravity, .startWindow, .didntStart),
-            entry(5.2, claudePersonal, .startWindow, .ok),
+            entry(26, antigravity, .startWindow(group: "Claude and GPT"), .didntStart),
+            entry(5.2, claudePersonal, .startWindow(group: nil), .ok),
             entry(5, codexPersonal, .prompt("Summarize yesterday's commits", directory: left), .done,
                   "Yesterday: 6 commits. The parser now keeps trailing lines, the settings window gained a tab, and two tests were renamed."),
             entry(3, claudePersonal, .prompt("Fix the failing snapshot test", directory: left), .stopped,
                   "Auto mode blocked `git push --force` and the task stopped before changing anything."),
-            entry(0.5, claudePersonal, .startWindow, .ok),
+            entry(0.5, claudePersonal, .startWindow(group: nil), .ok),
         ]
         return (tasks, log)
     }

@@ -4,7 +4,7 @@ import Foundation
 public enum AskEvent: Equatable, Sendable {
     case taskFinished(prompt: String, account: AccountID, outcome: AskOutcome)
     case repeatStopped(prompt: String)
-    case windowDidntStart(account: AccountID)
+    case windowDidntStart(account: AccountID, group: String?)
 }
 
 /// Runs one check: settles earlier "hi"s, plans, sends, and applies each result to the queue, the log and the state.
@@ -69,9 +69,11 @@ public actor AskRunner {
         let what: AskWhat
         var stoppedRepeating = false
         switch plan.action {
-        case .startWindow:
-            what = .startWindow
-            if result.outcome == .ok, plan.trigger == .windowIdle { state.awaiting[id] = .init(ruleID: plan.ruleID, sentAt: now) }
+        case .startWindow(let group):
+            what = .startWindow(group: group)
+            if result.outcome == .ok, plan.trigger == .windowIdle {
+                state.awaiting[AskTarget(account: id, group: group).key] = .init(ruleID: plan.ruleID, sentAt: now, group: group)
+            }
         case .prompt(let text, let directory): what = .prompt(text, directory: directory)
         case .queued(let queued):
             runningTasks.remove(queued.id)
@@ -107,15 +109,18 @@ public actor AskRunner {
 
     /// A "hi" that the next reading shows did not start its window is logged, and not repeated that day.
     private func settleStarts(snapshot: Snapshot, now: Date) {
-        for (id, waiting) in state.awaiting {
-            if now.timeIntervalSince(waiting.sentAt) > 3600 { state.awaiting[id] = nil; continue }
-            guard let entry = snapshot.accounts.first(where: { $0.account.description == id }), entry.fetchedAt > waiting.sentAt,
+        for (key, waiting) in state.awaiting {
+            let target = AskTarget(key: key, group: waiting.group)
+            if now.timeIntervalSince(waiting.sentAt) > 3600 { state.awaiting[key] = nil; continue }
+            guard let entry = snapshot.accounts.first(where: { $0.account.description == target.account }), entry.fetchedAt > waiting.sentAt,
                   case .ok(_, let windows, _) = entry.status else { continue }
-            state.awaiting[id] = nil
-            guard windows.contains(where: { $0.span == .fiveHour && $0.state == .unused }) else { continue }
-            state.lockedOut.insert(AskState.lockKey(rule: waiting.ruleID, account: id))
-            try? store.log.append(AskLogEntry(t: now, account: id, what: .startWindow, outcome: .didntStart), now: now)
-            onEvent(.windowDidntStart(account: entry.account))
+            state.awaiting[key] = nil
+            guard windows.contains(where: { $0.span == .fiveHour && $0.state == .unused && (target.group == nil || $0.group == target.group) })
+            else { continue }
+            state.lockedOut.insert(AskState.lockKey(rule: waiting.ruleID, target: target))
+            try? store.log.append(
+                AskLogEntry(t: now, account: target.account, what: .startWindow(group: target.group), outcome: .didntStart), now: now)
+            onEvent(.windowDidntStart(account: entry.account, group: target.group))
         }
         persist()
     }
@@ -126,7 +131,7 @@ public actor AskRunner {
 extension AskAction {
     var kind: AskKind {
         switch self {
-        case .startWindow: .startWindow
+        case .startWindow(let group): .startWindow(group: group)
         case .prompt(let text, let directory): .prompt(text, directory: directory)
         case .queued(let queued): .prompt(queued.task.prompt, directory: queued.task.directory)
         }

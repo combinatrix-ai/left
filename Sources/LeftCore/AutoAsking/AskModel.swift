@@ -82,7 +82,7 @@ private struct Lossy<T: Decodable>: Decodable {
 
 // MARK: Coding
 
-private enum KindKeys: String, CodingKey { case kind, hour, minute, days, id, ifEmpty, text, directory, prompt }
+private enum KindKeys: String, CodingKey { case kind, hour, minute, days, id, ifEmpty, text, directory, prompt, group }
 
 extension AskTrigger: Codable {
     public init(from decoder: Decoder) throws {
@@ -207,7 +207,8 @@ public enum AskOutcome: String, Codable, Sendable {
 }
 
 public enum AskWhat: Hashable, Sendable {
-    case startWindow
+    /// `group` is the quota group whose window was started (Antigravity); nil where an account has no groups.
+    case startWindow(group: String?)
     case prompt(String, directory: String)
 }
 
@@ -216,14 +217,16 @@ extension AskWhat: Codable {
         let c = try decoder.container(keyedBy: KindKeys.self)
         switch try c.decode(String.self, forKey: .kind) {
         case "prompt": self = .prompt(try c.decode(String.self, forKey: .prompt), directory: try c.decode(String.self, forKey: .directory))
-        default: self = .startWindow
+        default: self = .startWindow(group: try c.decodeIfPresent(String.self, forKey: .group))
         }
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: KindKeys.self)
         switch self {
-        case .startWindow: try c.encode("startWindow", forKey: .kind)
+        case .startWindow(let group):
+            try c.encode("startWindow", forKey: .kind)
+            try c.encodeIfPresent(group, forKey: .group)
         case .prompt(let text, let directory):
             try c.encode("prompt", forKey: .kind)
             try c.encode(text, forKey: .prompt)

@@ -1,5 +1,25 @@
 import Foundation
 
+/// What a window-starting "hi" is for: an account, and for Antigravity one of its quota groups.
+/// An account without groups has `group == nil`, and its key is the bare account id, as before groups existed.
+public struct AskTarget: Hashable, Sendable {
+    public let account: String
+    public let group: String?
+
+    public init(account: String, group: String? = nil) {
+        self.account = account
+        self.group = group
+    }
+
+    public var key: String { group.map { "\(account)|\($0)" } ?? account }
+
+    /// The inverse of `key`, given the group stored beside it.
+    init(key: String, group: String?) {
+        self.group = group
+        account = group.map { String(key.dropLast($0.count + 1)) } ?? key
+    }
+}
+
 /// A queued task with the file it lives in. Position in the queue is the file name's order.
 public struct QueuedAsk: Equatable, Sendable, Identifiable {
     public let task: AskTask
@@ -92,6 +112,14 @@ public struct AskState: Codable, Equatable, Sendable {
     public struct Awaiting: Codable, Equatable, Sendable {
         public var ruleID: String
         public var sentAt: Date
+        /// The quota group the "hi" was for; nil for an account without groups (and in files written before groups).
+        public var group: String?
+
+        public init(ruleID: String, sentAt: Date, group: String? = nil) {
+            self.ruleID = ruleID
+            self.sentAt = sentAt
+            self.group = group
+        }
     }
 
     /// The local day (`2026-12-21`) the counters below belong to.
@@ -100,9 +128,9 @@ public struct AskState: Codable, Equatable, Sendable {
     public var sends: [String: Int] = [:]
     /// Time rules that already fired today.
     public var fired: Set<String> = []
-    /// `ruleID|account` pairs that sent a "hi" which did not start the window, until midnight.
+    /// `ruleID|target key` pairs that sent a "hi" which did not start the window, until midnight.
     public var lockedOut: Set<String> = []
-    /// Accounts whose "hi" waits for the next reading to show whether the window started.
+    /// Targets (by `AskTarget.key`) whose "hi" waits for the next reading to show whether the window started.
     public var awaiting: [String: Awaiting] = [:]
     public var nextCheck: Date?
 
@@ -113,7 +141,7 @@ public struct AskState: Codable, Equatable, Sendable {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    public static func lockKey(rule: String, account: String) -> String { "\(rule)|\(account)" }
+    public static func lockKey(rule: String, target: AskTarget) -> String { "\(rule)|\(target.key)" }
 
     /// Starts a new day's counters; a no-op during the same day.
     public func rolled(to day: String) -> AskState {

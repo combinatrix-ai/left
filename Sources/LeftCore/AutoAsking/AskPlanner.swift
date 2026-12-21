@@ -1,7 +1,8 @@
 import Foundation
 
 public enum AskAction: Equatable, Sendable {
-    case startWindow
+    /// `group`: the quota group to start (Antigravity); nil for an account without groups.
+    case startWindow(group: String?)
     /// A rule's own prompt.
     case prompt(String, directory: String)
     case queued(QueuedAsk)
@@ -37,11 +38,13 @@ public enum AskPlanner {
         for rule in config.rules where rule.enabled && isDue(rule.when, ruleID: rule.id, state: state, now: now, calendar: calendar) {
             for view in candidates(rule, views: views, ordered: ordered, now: now) {
                 let id = view.account.id.description
-                guard !taken.contains(id), state.sends[id, default: 0] < dailyCap,
-                      !state.lockedOut.contains(AskState.lockKey(rule: rule.id, account: id)),
-                      !(rule.when == .windowIdle && state.awaiting[id] != nil)
-                else { continue }
-                guard let action = action(for: rule.send, account: id, waiting: &waiting) else { continue }
+                guard !taken.contains(id), state.sends[id, default: 0] < dailyCap else { continue }
+                // An account yields one message per check: its first group that is not locked out or still awaiting.
+                let target = targets(rule.when, view: view).map { AskTarget(account: id, group: $0) }.first { target in
+                    !state.lockedOut.contains(AskState.lockKey(rule: rule.id, target: target))
+                        && !(rule.when == .windowIdle && state.awaiting[target.key] != nil)
+                }
+                guard let target, let action = action(for: rule.send, group: target.group, account: id, waiting: &waiting) else { continue }
                 taken.insert(id)
                 plans.append(PlannedAsk(ruleID: rule.id, trigger: rule.when, account: view.account.id, action: action))
             }
@@ -73,16 +76,26 @@ public enum AskPlanner {
         }
     }
 
-    private static func action(for payload: AskPayload, account: String, waiting: inout [QueuedAsk]) -> AskAction? {
+    /// The groups an account could be asked for under a trigger. `[nil]` means one message, not for a group.
+    private static func targets(_ trigger: AskTrigger, view: AccountView) -> [String?] {
+        guard trigger == .windowIdle else { return [nil] }
+        var groups: [String?] = []
+        for window in view.allWindows where window.span == .fiveHour && window.state == .unused && !groups.contains(window.group) {
+            groups.append(window.group)
+        }
+        return groups
+    }
+
+    private static func action(for payload: AskPayload, group: String?, account: String, waiting: inout [QueuedAsk]) -> AskAction? {
         switch payload {
-        case .hi: return .startWindow
+        case .hi: return .startWindow(group: group)
         case .prompt(let text, let directory): return .prompt(text, directory: directory)
         case .nextTask(let ifEmpty):
             // A task restricted to another account keeps its place; the next eligible one runs.
             if let index = waiting.firstIndex(where: { $0.task.account == nil || $0.task.account == account }) {
                 return .queued(waiting.remove(at: index))
             }
-            return ifEmpty == .hi ? .startWindow : nil
+            return ifEmpty == .hi ? .startWindow(group: group) : nil
         }
     }
 }

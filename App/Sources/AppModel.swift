@@ -294,8 +294,9 @@ final class AppModel {
             Notifier.shared.deliver(title: "Auto Asking · \(verb)", body: "\(AskReport.oneLine(prompt, limit: 80)) (\(name(account)))")
         case .repeatStopped(let prompt):
             Notifier.shared.deliver(title: "Auto Asking · Stopped repeating", body: "\(AskReport.oneLine(prompt, limit: 80)) failed twice in a row.")
-        case .windowDidntStart(let account):
-            Notifier.shared.deliver(title: "Auto Asking · Didn't start", body: "\(name(account)): the 5h window is still not running after a message.")
+        case .windowDidntStart(let account, let group):
+            let label = group.map { "\(name(account)) · \($0)" } ?? name(account)
+            Notifier.shared.deliver(title: "Auto Asking · Didn't start", body: "\(label): the 5h window is still not running after a message.")
         }
     }
 
