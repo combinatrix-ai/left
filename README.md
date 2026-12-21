@@ -30,12 +30,12 @@ Low quota is never coloured. Left colours what is going unused.
 
 ## What it shows
 
-| | |
-|---|---|
-| **Menu bar** | The one plan to use next, how much of it is left, and how long until it resets. Two other looks, Numbers and Bars, show every plan. |
-| **Dropdown** | Every plan on one row, with the bar above. |
-| **Graph** | This week's use of each plan against an even pace. |
-| **Notifications** | A plan runs low, or a window resets. |
+<table>
+  <tr><th align="left">Menu bar</th><td>The one plan to use next, how much of it is left, and how long until it resets. Two other looks, Numbers and Bars, show every plan.</td></tr>
+  <tr><th align="left">Dropdown</th><td>Every plan on one row, with the bar above.</td></tr>
+  <tr><th align="left">Graph</th><td>This week's use of each plan against an even pace.</td></tr>
+  <tr><th align="left">Notifications</th><td>A plan runs low, or a window resets.</td></tr>
+</table>
 
 ## Install
 
@@ -49,11 +49,11 @@ Left updates itself. Settings, General has **Check for Updates…** and a switch
 
 ## Privacy
 
-| | |
-|---|---|
-| **Sign-in** | None. Left asks each vendor's tool for the numbers. |
-| **Credentials read** | 0 |
-| **Data leaving your Mac** | 0. The one request Left makes itself is the update check, which fetches a file from GitHub. |
+<table>
+  <tr><th align="left">Sign-in</th><td>None. Left asks each vendor's tool for the numbers.</td></tr>
+  <tr><th align="left">Credentials read</th><td>0</td></tr>
+  <tr><th align="left">Data leaving your Mac</th><td>0. The one request Left makes itself is the update check, which fetches a file from GitHub.</td></tr>
+</table>
 
 The vendor tools Left runs talk to their own services as they always do.
 
