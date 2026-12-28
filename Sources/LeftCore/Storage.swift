@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Where left keeps things. Injectable so tests and a sandboxed app can point elsewhere.
@@ -116,7 +117,7 @@ public struct HistoryOutcome: Codable, Equatable, Sendable {
     }
 }
 
-/// The plan an account was on from `t`, as a line of `plans/<account>.jsonl`:
+/// The plan an account was on from `t`, as a line of `plans/<provider>-<digest>.jsonl`:
 /// `{"plan":"pro","t":"2026-12-28T04:18:00Z"}`. Logged when left first sees the plan and when it changes.
 public struct HistoryPlan: Codable, Equatable, Sendable {
     public let t: Date
@@ -177,11 +178,10 @@ public struct HistoryStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    /// Percent-encoded, so folders that differ only in non-ASCII letters keep separate logs.
+    /// A digest, because folder names can be long, differ only in case, or have no ASCII letters.
     func plansURL(for account: AccountID) -> URL {
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_~")
-        let id = account.description.precomposedStringWithCanonicalMapping
-        let name = id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
+        let digest = SHA256.hash(data: Data(account.description.precomposedStringWithCanonicalMapping.utf8))
+        let name = "\(account.kind.rawValue)-" + digest.map { String(format: "%02x", $0) }.joined()
         return directory.appendingPathComponent("plans").appendingPathComponent(name + ".jsonl")
     }
 

@@ -228,10 +228,13 @@ private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [we
     #expect(store.plansURL(for: AccountID(kind: .claude, dir: composed)).path == store.plansURL(for: AccountID(kind: .claude, dir: decomposed)).path)
 }
 
-@Test func noAccountNameSharesAnotherAccountsPlanLog() {
-    let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
-    #expect(store.plansURL(for: a).path == "/h/plans/claude.jsonl")
-    #expect(store.plansURL(for: a) != store.url(for: AccountID(kind: .claude, dir: "plans/claude")))
+@Test func planLogNamesStayShortAndDifferInMoreThanCase() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    let long = AccountID(kind: .claude, dir: "~/.claude-" + String(repeating: "長", count: 80))
+    try store.record(long, status: on("pro"), at: t0)
+    #expect(store.plans(long).map(\.plan) == ["pro"])
+    let names = ["~/.claude-Team", "~/.claude-team"].map { store.plansURL(for: AccountID(kind: .claude, dir: $0)).lastPathComponent.lowercased() }
+    #expect(names[0] != names[1])
 }
 
 @Test func historyEntriesShowPlansInTimeOrder() throws {
