@@ -116,7 +116,7 @@ public struct HistoryOutcome: Codable, Equatable, Sendable {
     }
 }
 
-/// The plan an account was on from `t`, as a line of `<account>.jsonl`:
+/// The plan an account was on from `t`, as a line of `<account>.plans.jsonl`:
 /// `{"plan":"pro","t":"2026-12-28T04:18:00Z"}`. Logged when left first sees the plan and when it changes.
 public struct HistoryPlan: Codable, Equatable, Sendable {
     public let t: Date
@@ -167,8 +167,9 @@ public enum HistoryEntry: Codable, Equatable, Sendable {
 
 /// The regular log of every account, one file per account. Each refresh appends a reading per window when
 /// its value changed or `interval` has passed since that window's last reading, and the fetch outcome when it
-/// changed or `interval` has passed since the last one. The plan is logged only when it changes. Lines older
-/// than `retention` are dropped on write, except the current plan's.
+/// changed or `interval` has passed since the last one. Lines older than `retention`
+/// are dropped on write. Plans go to a file of their own, which is only ever appended to: a rewrite of the
+/// readings, by this version or one that does not know plans, cannot lose them.
 public struct HistoryStore: Sendable {
     public static let interval: TimeInterval = 15 * 60
     public static let retention: TimeInterval = 90 * 86400
@@ -176,15 +177,23 @@ public struct HistoryStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    public func url(for account: AccountID) -> URL {
+    public func url(for account: AccountID) -> URL { file(account, suffix: ".jsonl") }
+
+    func plansURL(for account: AccountID) -> URL { file(account, suffix: ".plans.jsonl") }
+
+    private func file(_ account: AccountID, suffix: String) -> URL {
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
         let name = String(account.description.map { allowed.contains($0) ? $0 : "_" })
-        return directory.appendingPathComponent(name.drop { $0 == "." }.description + ".jsonl")
+        return directory.appendingPathComponent(name.drop { $0 == "." }.description + suffix)
     }
 
     /// Every readable line, oldest first; a line that is neither shape is skipped.
     public func entries(_ account: AccountID) -> [HistoryEntry] {
-        guard let text = try? String(contentsOf: url(for: account), encoding: .utf8) else { return [] }
+        (read(url(for: account)) + plans(account).map(HistoryEntry.plan)).sorted { $0.t < $1.t }
+    }
+
+    private func read(_ file: URL) -> [HistoryEntry] {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").compactMap { try? LeftJSON.decoder.decode(HistoryEntry.self, from: Data($0.utf8)) }
     }
 
@@ -196,16 +205,22 @@ public struct HistoryStore: Sendable {
         entries(account).compactMap { if case .outcome(let outcome) = $0 { outcome } else { nil } }
     }
 
+    /// Every plan change, oldest first. The app and the CLI can both log the same change, so repeats are dropped.
     public func plans(_ account: AccountID) -> [HistoryPlan] {
-        entries(account).compactMap { if case .plan(let plan) = $0 { plan } else { nil } }
+        read(plansURL(for: account)).reduce(into: []) { plans, entry in
+            if case .plan(let plan) = entry, plan.plan != plans.last?.plan { plans.append(plan) }
+        }
     }
 
     /// Logs one fetch: the outcome, and when it succeeded a changed plan and a reading per window.
     public func record(_ account: AccountID, status: AccountStatus, at now: Date) throws {
-        let existing = entries(account)
+        if case .ok(let plan?, _, _) = status, plan != plans(account).last?.plan {
+            try append([.plan(HistoryPlan(t: now, plan: plan))], to: plansURL(for: account))
+        }
+
+        let existing = read(url(for: account))
         let cutoff = now.addingTimeInterval(-Self.retention)
-        let lastPlan = existing.lazy.reversed().compactMap { if case .plan(let plan) = $0 { plan } else { nil } }.first
-        let kept = existing.filter { entry in entry.t >= cutoff || lastPlan.map { entry == .plan($0) } ?? false }
+        let kept = existing.filter { $0.t >= cutoff }
 
         var lastSample: [String: HistoryRecord] = [:]
         var lastOutcome: HistoryOutcome?
@@ -222,8 +237,7 @@ public struct HistoryStore: Sendable {
         if lastOutcome.map({ $0.status != outcome || now.timeIntervalSince($0.t) >= Self.interval }) ?? true {
             added.append(.outcome(HistoryOutcome(t: now, status: outcome)))
         }
-        if case .ok(let plan, let windows, _) = status {
-            if let plan, plan != lastPlan?.plan { added.append(.plan(HistoryPlan(t: now, plan: plan))) }
+        if case .ok(_, let windows, _) = status {
             for window in windows {
                 guard let remaining = window.remainingPercent else { continue }
                 if let last = lastSample[window.id], !Self.changed(last, remaining: remaining, resetsAt: window.resetsAt),
@@ -235,7 +249,7 @@ public struct HistoryStore: Sendable {
         if kept.count != existing.count {
             try write(kept + added, to: account)
         } else if !added.isEmpty {
-            try append(added, to: account)
+            try append(added, to: url(for: account))
         }
     }
 
@@ -259,9 +273,8 @@ public struct HistoryStore: Sendable {
         try Data(try lines(entries).utf8).write(to: url(for: account), options: .atomic)
     }
 
-    private func append(_ entries: [HistoryEntry], to account: AccountID) throws {
+    private func append(_ entries: [HistoryEntry], to file: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = url(for: account)
         guard let handle = try? FileHandle(forUpdating: file) else {
             try Data(try lines(entries).utf8).write(to: file, options: .atomic)
             return

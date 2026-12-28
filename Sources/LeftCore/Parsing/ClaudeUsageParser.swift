@@ -25,8 +25,12 @@ public enum ClaudeUsageParser {
     }
 
     /// Claude Code's own state file, where it keeps the account profile. Only the plan is read from it.
+    /// An older setup can still have it under the old name in the config folder, and Claude Code then uses that one.
     static func profileURL(for account: AccountID, home: URL) -> URL {
-        (account.absoluteDir(home: home).map { URL(fileURLWithPath: $0) } ?? home).appendingPathComponent(".claude.json")
+        let folder = account.absoluteDir(home: home).map { URL(fileURLWithPath: $0) }
+        let old = (folder ?? home.appendingPathComponent(".claude")).appendingPathComponent(".config.json")
+        if FileManager.default.fileExists(atPath: old.path) { return old }
+        return (folder ?? home).appendingPathComponent(".claude.json")
     }
 
     /// `get_usage` repeats the plan stored at sign-in, so it stays on the old one after a plan change.

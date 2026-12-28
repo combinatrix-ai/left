@@ -141,3 +141,14 @@ func claudePlanFallsBackToTheUsageAnswer(profile: String?) throws {
     #expect(ClaudeUsageParser.profileURL(for: claudeDefault, home: home).path == "/Users/me/.claude.json")
     #expect(ClaudeUsageParser.profileURL(for: claudeAcme, home: home).path == "/Users/me/.claude-acme/.claude.json")
 }
+
+@Test func claudeProfileUnderTheOldNameWins() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("left-profile-\(UUID().uuidString)")
+    for account in [claudeDefault, claudeAcme] {
+        let folder = home.appendingPathComponent(account.dir == nil ? ".claude" : ".claude-acme")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent(".config.json")
+        try Data("{}".utf8).write(to: old)
+        #expect(ClaudeUsageParser.profileURL(for: account, home: home).path == old.path)
+    }
+}

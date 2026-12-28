@@ -173,12 +173,32 @@ private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [we
     #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: t0.addingTimeInterval(14400), plan: "pro")])
 }
 
-@Test func historyKeepsTheCurrentPlanWhenItsLineIsOlderThanNinetyDays() throws {
+@Test func planChangesOutliveTheReadingsAndARewriteThatDoesNotKnowThem() throws {
     let store = HistoryStore(directory: tempPaths().historyDirectory)
-    let day = 86400.0
+    let later = t0.addingTimeInterval(100 * 86400)
     try store.record(a, status: on("max"), at: t0)
-    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(day))
-    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(100 * day))
-    #expect(store.plans(a) == [HistoryPlan(t: t0.addingTimeInterval(day), plan: "pro")])
-    #expect(store.load(a).count == 1)
+    try store.record(a, status: on("pro"), at: later)
+    #expect(store.load(a).map(\.t) == [later])
+    try Data().write(to: store.url(for: a))
+    #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: later, plan: "pro")])
+}
+
+@Test func aPlanChangeLoggedByTwoProcessesCountsOnce() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(60))
+    let handle = try FileHandle(forWritingTo: store.plansURL(for: a))
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data((#"{"plan":"pro","t":"2026-12-19T12:01:01Z"}"# + "\n").utf8))
+    try handle.close()
+    #expect(store.plans(a).map(\.plan) == ["max", "pro"])
+}
+
+@Test func historyEntriesShowPlansInTimeOrder() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(3600))
+    let order = store.entries(a).map { if case .plan(let plan) = $0 { plan.plan } else { "-" } }
+    #expect(order.filter { $0 != "-" } == ["max", "pro"])
+    #expect(store.entries(a).map(\.t) == store.entries(a).map(\.t).sorted())
 }
