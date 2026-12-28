@@ -177,11 +177,15 @@ public struct HistoryStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    public func url(for account: AccountID) -> URL { file(account, in: directory) }
+    /// Percent-encoded, so folders that differ only in non-ASCII letters keep separate logs.
+    func plansURL(for account: AccountID) -> URL {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_~")
+        let id = account.description.precomposedStringWithCanonicalMapping
+        let name = id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
+        return directory.appendingPathComponent("plans").appendingPathComponent(name + ".jsonl")
+    }
 
-    func plansURL(for account: AccountID) -> URL { file(account, in: directory.appendingPathComponent("plans")) }
-
-    private func file(_ account: AccountID, in directory: URL) -> URL {
+    public func url(for account: AccountID) -> URL {
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
         let name = String(account.description.map { allowed.contains($0) ? $0 : "_" })
         return directory.appendingPathComponent(name.drop { $0 == "." }.description + ".jsonl")

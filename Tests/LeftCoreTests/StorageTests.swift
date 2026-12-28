@@ -210,6 +210,24 @@ private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [we
     #expect(store.load(a).count == 2)
 }
 
+@Test func accountsInNonASCIIFoldersKeepSeparatePlanLogs() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    let work = AccountID(kind: .claude, dir: "~/.claude-仕事")
+    let home = AccountID(kind: .claude, dir: "~/.claude-個人")
+    try store.record(work, status: on("max"), at: t0)
+    try store.record(home, status: on("pro"), at: t0)
+    try store.record(work, status: on("pro"), at: t0.addingTimeInterval(86400))
+    #expect(store.plans(work).map(\.plan) == ["max", "pro"])
+    #expect(store.plans(home).map(\.plan) == ["pro"])
+}
+
+@Test func oneFolderSpelledInEitherUnicodeFormHasOnePlanLog() {
+    let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
+    let composed = "~/.claude-ガイド".precomposedStringWithCanonicalMapping
+    let decomposed = composed.decomposedStringWithCanonicalMapping
+    #expect(store.plansURL(for: AccountID(kind: .claude, dir: composed)).path == store.plansURL(for: AccountID(kind: .claude, dir: decomposed)).path)
+}
+
 @Test func noAccountNameSharesAnotherAccountsPlanLog() {
     let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
     #expect(store.plansURL(for: a).path == "/h/plans/claude.jsonl")
