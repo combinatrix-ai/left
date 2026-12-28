@@ -107,11 +107,13 @@ Left updates itself. Settings, General has **Check for Updates…** and a switch
 
 <table>
   <tr><th align="left">Sign-in</th><td>None. Left asks each vendor's tool for the numbers.</td></tr>
-  <tr><th align="left">Credentials read</th><td>0</td></tr>
+  <tr><th align="left">Credentials kept</th><td>0</td></tr>
   <tr><th align="left">Data leaving your Mac</th><td>0. The one request Left makes itself is the update check, which fetches a file from GitHub.</td></tr>
 </table>
 
 The vendor tools Left runs talk to their own services as they always do.
+
+To show your current Claude plan, Left also opens Claude Code's `.claude.json`, or `.config.json` in older setups. That file can hold other settings, including keys you gave to MCP servers. Left keeps only the plan name.
 
 **Auto Ask is the exception, and it is off until you turn it on.** Reading numbers sends nothing. With [Auto Ask](#auto-ask) on, Left sends messages from your accounts through the vendor tools.
 
@@ -119,7 +121,7 @@ The vendor tools Left runs talk to their own services as they always do.
 <summary>Where Left keeps its files, and how to remove it</summary>
 
 - Settings: `~/.config/left/config.json`.
-- Readings, kept so the graph has a history: `~/Library/Application Support/left/`.
+- Readings, kept for 90 days so the graph has a history, and plan changes: `~/Library/Application Support/left/`.
 - The latest reading, reused for 60 seconds: `~/.cache/left/`.
 - Auto Ask's queue, log and state: `~/Library/Application Support/left/asks/`.
 

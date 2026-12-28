@@ -119,3 +119,36 @@ let now = date("2026-12-19T13:00:00Z")
     #expect(list[1].state == .disabled(reason: "suspended by provider"))
     #expect(list[2].state == .unused)
 }
+
+private func planAfterChange(profile: String?) throws -> String? {
+    let status = ClaudeUsageParser.parse(
+        try fixture("claude-max"), account: claudeDefault, profile: profile.map { Data($0.utf8) }, now: now)
+    guard case .ok(let plan, _, _) = status else { Issue.record("not ok"); return nil }
+    return plan
+}
+
+@Test func claudePlanFollowsTheProfileAfterADowngradeWithoutSigningInAgain() throws {
+    #expect(try planAfterChange(profile: #"{"oauthAccount":{"organizationType":"claude_pro"}}"#) == "pro")
+}
+
+@Test(arguments: [nil, "not json", "{}", #"{"oauthAccount":{}}"#, #"{"oauthAccount":{"organizationType":"console"}}"#])
+func claudePlanFallsBackToTheUsageAnswer(profile: String?) throws {
+    #expect(try planAfterChange(profile: profile) == "max")
+}
+
+@Test func claudeProfileIsBesideTheDefaultFolderAndInsideACustomOne() {
+    let home = URL(fileURLWithPath: "/Users/me")
+    #expect(ClaudeUsageParser.profileURL(for: claudeDefault, home: home).path == "/Users/me/.claude.json")
+    #expect(ClaudeUsageParser.profileURL(for: claudeAcme, home: home).path == "/Users/me/.claude-acme/.claude.json")
+}
+
+@Test func claudeProfileUnderTheOldNameWins() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("left-profile-\(UUID().uuidString)")
+    for account in [claudeDefault, claudeAcme] {
+        let folder = home.appendingPathComponent(account.dir == nil ? ".claude" : ".claude-acme")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent(".config.json")
+        try Data("{}".utf8).write(to: old)
+        #expect(ClaudeUsageParser.profileURL(for: account, home: home).path == old.path)
+    }
+}

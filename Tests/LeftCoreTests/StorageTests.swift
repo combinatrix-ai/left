@@ -126,10 +126,19 @@ private func ok(_ windows: [QuotaWindow]) -> AccountStatus { .ok(plan: nil, wind
     #expect(store.outcomes(a).count == 1)
 }
 
-@Test func historyFilesNamesAreSanitisedPerAccount() {
-    let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
-    #expect(store.url(for: b).lastPathComponent == "codex___.codex-acme.jsonl")
-    #expect(store.url(for: a).lastPathComponent == "claude.jsonl")
+@Test func readingsFromTheOldFileNameCarryOver() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+    #expect(store.oldURL(for: a).lastPathComponent == "claude.jsonl")
+    #expect(store.oldURL(for: b).lastPathComponent == "codex___.codex-acme.jsonl")
+    for account in [a, b] {
+        try Data((#"{"remaining":65,"t":"2026-12-19T11:00:00Z","window":"week"}"# + "\n").utf8).write(to: store.oldURL(for: account))
+        #expect(store.load(account).map(\.remaining) == [65])
+        try store.record(account, status: ok([week(60)]), at: t0)
+        try store.record(account, status: ok([week(50)]), at: t0.addingTimeInterval(60))
+        #expect(store.load(account).map(\.remaining) == [65, 60, 50])
+        #expect(!FileManager.default.fileExists(atPath: store.oldURL(for: account).path))
+    }
 }
 
 @Test func freshFetchLogsEveryAccountAndOnlyOkAccountsGetReadings() async {
@@ -159,4 +168,91 @@ private func ok(_ windows: [QuotaWindow]) -> AccountStatus { .ok(plan: nil, wind
     #expect(json.contains(#""plan":"max""#) && json.contains(#""status":"ok""#))
     #expect(json.contains(#""failure":{"command":"CODEX_HOME=~/.codex-acme codex login","kind":"needsLogin"}"#))
     #expect(try LeftJSON.decoder.decode(Snapshot.self, from: Data(json.utf8)) == snapshot)
+}
+
+private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [week(60)], credits: []) }
+
+@Test func historyLogsThePlanOnceAndAgainOnlyWhenItChanges() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("max"), at: t0.addingTimeInterval(3600))
+    try store.record(a, status: .failed(.timedOut), at: t0.addingTimeInterval(7200))
+    try store.record(a, status: on(nil), at: t0.addingTimeInterval(10800))
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(14400))
+    #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: t0.addingTimeInterval(14400), plan: "pro")])
+}
+
+@Test func planChangesOutliveTheReadingsAndARewriteThatDoesNotKnowThem() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    let later = t0.addingTimeInterval(100 * 86400)
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("pro"), at: later)
+    #expect(store.load(a).map(\.t) == [later])
+    try Data().write(to: store.url(for: a))
+    #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: later, plan: "pro")])
+}
+
+@Test func planChangesLoggedOutOfOrderByTwoProcessesCountOnce() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    for (plan, second) in [("max", 0.0), ("pro", 60), ("max", 30), ("pro", 90)] {
+        try store.record(a, status: on(plan), at: t0.addingTimeInterval(second))
+    }
+    #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: t0.addingTimeInterval(60), plan: "pro")])
+}
+
+@Test func simultaneousWritersLoseNoLines() async throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    await withTaskGroup(of: Void.self) { group in
+        for index in 0..<200 {
+            group.addTask { try? store.record(a, status: on("plan\(index)"), at: t0.addingTimeInterval(Double(index))) }
+        }
+    }
+    #expect(Set(store.plans(a).map(\.plan)).count == 200)
+}
+
+@Test func anUnwritablePlanLogKeepsItsLinesAndTheReadings() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try store.record(a, status: on("max"), at: t0)
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: store.plansURL(for: a).path)
+    #expect(throws: (any Error).self) { try store.record(a, status: on("pro"), at: t0.addingTimeInterval(3600)) }
+    #expect(store.plans(a).map(\.plan) == ["max"])
+    #expect(store.load(a).count == 2)
+}
+
+@Test func accountsInNonASCIIFoldersKeepSeparateLogs() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    let work = AccountID(kind: .claude, dir: "~/.claude-仕事")
+    let home = AccountID(kind: .claude, dir: "~/.claude-個人")
+    try store.record(work, status: on("max"), at: t0)
+    try store.record(home, status: on("pro"), at: t0)
+    try store.record(work, status: on("pro"), at: t0.addingTimeInterval(86400))
+    #expect(store.plans(work).map(\.plan) == ["max", "pro"])
+    #expect(store.plans(home).map(\.plan) == ["pro"])
+    #expect(store.load(work).count == 2)
+    #expect(store.load(home).count == 1)
+}
+
+@Test func oneFolderSpelledInEitherUnicodeFormHasOnePlanLog() {
+    let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
+    let composed = "~/.claude-ガイド".precomposedStringWithCanonicalMapping
+    let decomposed = composed.decomposedStringWithCanonicalMapping
+    #expect(store.plansURL(for: AccountID(kind: .claude, dir: composed)).path == store.plansURL(for: AccountID(kind: .claude, dir: decomposed)).path)
+}
+
+@Test func planLogNamesStayShortAndDifferInMoreThanCase() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    let long = AccountID(kind: .claude, dir: "~/.claude-" + String(repeating: "長", count: 80))
+    try store.record(long, status: on("pro"), at: t0)
+    #expect(store.plans(long).map(\.plan) == ["pro"])
+    let names = ["~/.claude-Team", "~/.claude-team"].map { store.plansURL(for: AccountID(kind: .claude, dir: $0)).lastPathComponent.lowercased() }
+    #expect(names[0] != names[1])
+}
+
+@Test func historyEntriesShowPlansInTimeOrder() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(3600))
+    let order = store.entries(a).map { if case .plan(let plan) = $0 { plan.plan } else { "-" } }
+    #expect(order.filter { $0 != "-" } == ["max", "pro"])
+    #expect(store.entries(a).map(\.t) == store.entries(a).map(\.t).sorted())
 }

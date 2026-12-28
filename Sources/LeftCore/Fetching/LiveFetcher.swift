@@ -50,7 +50,9 @@ public struct LiveFetcher: AccountFetcher {
                 if !Self.isSuccess(initialized) { return initialized }
                 session.send(#"{"type":"control_request","request_id":"u1","request":{"subtype":"get_usage","skip_behaviors":true}}"#)
                 return await Self.awaitLine(session, matching: { Self.claudeRequestID($0) == "u1" })
-            } parse: { ClaudeUsageParser.parse($0, account: account) }
+            } parse: {
+                ClaudeUsageParser.parse($0, account: account, profile: try? Data(contentsOf: ClaudeUsageParser.profileURL(for: account, home: home)))
+            }
         }
     }
 

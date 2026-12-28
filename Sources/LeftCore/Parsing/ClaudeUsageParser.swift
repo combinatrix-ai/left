@@ -2,7 +2,8 @@ import Foundation
 
 /// Parses the `control_response` line that answers Claude Code's `get_usage` control request.
 public enum ClaudeUsageParser {
-    public static func parse(_ data: Data, account: AccountID, now: Date = Date()) -> AccountStatus {
+    /// `profile` is the content of the file at `profileURL(for:home:)`.
+    public static func parse(_ data: Data, account: AccountID, profile: Data? = nil, now: Date = Date()) -> AccountStatus {
         let envelope: Envelope
         do {
             let decoder = JSONDecoder()
@@ -20,7 +21,24 @@ public enum ClaudeUsageParser {
         if let window = limits?.fiveHour { windows.append(percentWindow(id: "5h", span: .fiveHour, window)) }
         if let window = limits?.sevenDay { windows.append(percentWindow(id: "week", span: .week, window)) }
         if let extra = limits?.extraUsage, let month = monthWindow(extra, now: now) { windows.append(month) }
-        return .ok(plan: usage.subscriptionType, windows: windows, credits: [])
+        return .ok(plan: usage.subscriptionType.map { currentPlan(profile) ?? $0 }, windows: windows, credits: [])
+    }
+
+    /// Claude Code's own state file, where it keeps the account profile. Only the plan is read from it.
+    /// An older setup can still have it under the old name in the config folder, and Claude Code then uses that one.
+    static func profileURL(for account: AccountID, home: URL) -> URL {
+        let folder = account.absoluteDir(home: home).map { URL(fileURLWithPath: $0) }
+        let old = (folder ?? home.appendingPathComponent(".claude")).appendingPathComponent(".config.json")
+        if FileManager.default.fileExists(atPath: old.path) { return old }
+        return (folder ?? home).appendingPathComponent(".claude.json")
+    }
+
+    /// `get_usage` repeats the plan stored at sign-in, so it stays on the old one after a plan change.
+    /// Claude Code refreshes the profile about once a day.
+    private static func currentPlan(_ profile: Data?) -> String? {
+        guard let profile, let type = (try? JSONDecoder().decode(Profile.self, from: profile))?.oauthAccount?.organizationType,
+              type.hasPrefix("claude_") else { return nil }
+        return String(type.dropFirst("claude_".count))
     }
 
     static func loginCommand(for account: AccountID) -> String {
@@ -55,6 +73,10 @@ public enum ClaudeUsageParser {
             spend: spend)
     }
 
+    private struct Profile: Decodable {
+        struct Account: Decodable { let organizationType: String? }
+        let oauthAccount: Account?
+    }
     private struct Envelope: Decodable { let response: Outer }
     private struct Outer: Decodable {
         let subtype: String
