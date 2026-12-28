@@ -116,7 +116,7 @@ public struct HistoryOutcome: Codable, Equatable, Sendable {
     }
 }
 
-/// The plan an account was on from `t`, as a line of `<account>.plans.jsonl`:
+/// The plan an account was on from `t`, as a line of `plans/<account>.jsonl`:
 /// `{"plan":"pro","t":"2026-12-28T04:18:00Z"}`. Logged when left first sees the plan and when it changes.
 public struct HistoryPlan: Codable, Equatable, Sendable {
     public let t: Date
@@ -177,14 +177,14 @@ public struct HistoryStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    public func url(for account: AccountID) -> URL { file(account, suffix: ".jsonl") }
+    public func url(for account: AccountID) -> URL { file(account, in: directory) }
 
-    func plansURL(for account: AccountID) -> URL { file(account, suffix: ".plans.jsonl") }
+    func plansURL(for account: AccountID) -> URL { file(account, in: directory.appendingPathComponent("plans")) }
 
-    private func file(_ account: AccountID, suffix: String) -> URL {
+    private func file(_ account: AccountID, in directory: URL) -> URL {
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
         let name = String(account.description.map { allowed.contains($0) ? $0 : "_" })
-        return directory.appendingPathComponent(name.drop { $0 == "." }.description + suffix)
+        return directory.appendingPathComponent(name.drop { $0 == "." }.description + ".jsonl")
     }
 
     /// Every readable line, oldest first; a line that is neither shape is skipped.
@@ -207,17 +207,13 @@ public struct HistoryStore: Sendable {
 
     /// Every plan change, oldest first. The app and the CLI can both log the same change, so repeats are dropped.
     public func plans(_ account: AccountID) -> [HistoryPlan] {
-        read(plansURL(for: account)).reduce(into: []) { plans, entry in
+        read(plansURL(for: account)).sorted { $0.t < $1.t }.reduce(into: []) { plans, entry in
             if case .plan(let plan) = entry, plan.plan != plans.last?.plan { plans.append(plan) }
         }
     }
 
     /// Logs one fetch: the outcome, and when it succeeded a changed plan and a reading per window.
     public func record(_ account: AccountID, status: AccountStatus, at now: Date) throws {
-        if case .ok(let plan?, _, _) = status, plan != plans(account).last?.plan {
-            try append([.plan(HistoryPlan(t: now, plan: plan))], to: plansURL(for: account))
-        }
-
         let existing = read(url(for: account))
         let cutoff = now.addingTimeInterval(-Self.retention)
         let kept = existing.filter { $0.t >= cutoff }
@@ -251,6 +247,10 @@ public struct HistoryStore: Sendable {
         } else if !added.isEmpty {
             try append(added, to: url(for: account))
         }
+        // Last, so a plan file that cannot be written never costs a reading.
+        if case .ok(let plan?, _, _) = status, plan != plans(account).last?.plan {
+            try append([.plan(HistoryPlan(t: now, plan: plan))], to: plansURL(for: account))
+        }
     }
 
     /// A new reading is due when the value moved, or the window moved to another cycle (a reset).
@@ -273,12 +273,12 @@ public struct HistoryStore: Sendable {
         try Data(try lines(entries).utf8).write(to: url(for: account), options: .atomic)
     }
 
+    /// The app and the CLI can append at the same time, so the system picks the offset (`O_APPEND`).
     private func append(_ entries: [HistoryEntry], to file: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let handle = try? FileHandle(forUpdating: file) else {
-            try Data(try lines(entries).utf8).write(to: file, options: .atomic)
-            return
-        }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let descriptor = open(file.path, O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
         var text = try lines(entries)
         let end = try handle.seekToEnd()
@@ -286,7 +286,6 @@ public struct HistoryStore: Sendable {
             try handle.seek(toOffset: end - 1)
             if try handle.read(upToCount: 1) != Data("\n".utf8) { text = "\n" + text }
         }
-        try handle.seekToEnd()
         try handle.write(contentsOf: Data(text.utf8))
     }
 }

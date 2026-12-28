@@ -183,15 +183,37 @@ private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [we
     #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: later, plan: "pro")])
 }
 
-@Test func aPlanChangeLoggedByTwoProcessesCountsOnce() throws {
+@Test func planChangesLoggedOutOfOrderByTwoProcessesCountOnce() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    for (plan, second) in [("max", 0.0), ("pro", 60), ("max", 30), ("pro", 90)] {
+        try store.record(a, status: on(plan), at: t0.addingTimeInterval(second))
+    }
+    #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: t0.addingTimeInterval(60), plan: "pro")])
+}
+
+@Test func simultaneousWritersLoseNoLines() async throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    await withTaskGroup(of: Void.self) { group in
+        for index in 0..<200 {
+            group.addTask { try? store.record(a, status: on("plan\(index)"), at: t0.addingTimeInterval(Double(index))) }
+        }
+    }
+    #expect(Set(store.plans(a).map(\.plan)).count == 200)
+}
+
+@Test func anUnwritablePlanLogKeepsItsLinesAndTheReadings() throws {
     let store = HistoryStore(directory: tempPaths().historyDirectory)
     try store.record(a, status: on("max"), at: t0)
-    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(60))
-    let handle = try FileHandle(forWritingTo: store.plansURL(for: a))
-    try handle.seekToEnd()
-    try handle.write(contentsOf: Data((#"{"plan":"pro","t":"2026-12-19T12:01:01Z"}"# + "\n").utf8))
-    try handle.close()
-    #expect(store.plans(a).map(\.plan) == ["max", "pro"])
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: store.plansURL(for: a).path)
+    #expect(throws: (any Error).self) { try store.record(a, status: on("pro"), at: t0.addingTimeInterval(3600)) }
+    #expect(store.plans(a).map(\.plan) == ["max"])
+    #expect(store.load(a).count == 2)
+}
+
+@Test func noAccountNameSharesAnotherAccountsPlanLog() {
+    let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
+    #expect(store.plansURL(for: a).path == "/h/plans/claude.jsonl")
+    #expect(store.plansURL(for: a) != store.url(for: AccountID(kind: .claude, dir: "plans/claude")))
 }
 
 @Test func historyEntriesShowPlansInTimeOrder() throws {
