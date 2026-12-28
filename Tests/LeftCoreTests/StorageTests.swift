@@ -133,6 +133,7 @@ private func ok(_ windows: [QuotaWindow]) -> AccountStatus { .ok(plan: nil, wind
     #expect(store.oldURL(for: b).lastPathComponent == "codex___.codex-acme.jsonl")
     for account in [a, b] {
         try Data((#"{"remaining":65,"t":"2026-12-19T11:00:00Z","window":"week"}"# + "\n").utf8).write(to: store.oldURL(for: account))
+        #expect(store.load(account).map(\.remaining) == [65])
         try store.record(account, status: ok([week(60)]), at: t0)
         try store.record(account, status: ok([week(50)]), at: t0.addingTimeInterval(60))
         #expect(store.load(account).map(\.remaining) == [65, 60, 50])

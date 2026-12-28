@@ -189,6 +189,12 @@ public struct HistoryStore: Sendable {
         return "\(account.kind.rawValue)-" + digest.map { String(format: "%02x", $0) }.joined() + ".jsonl"
     }
 
+    /// The old file until the first `record` moves it.
+    private func readingsURL(for account: AccountID) -> URL {
+        let new = url(for: account), old = oldURL(for: account)
+        return !FileManager.default.fileExists(atPath: new.path) && FileManager.default.fileExists(atPath: old.path) ? old : new
+    }
+
     /// Where 0.2.0 and earlier kept the readings.
     func oldURL(for account: AccountID) -> URL {
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
@@ -198,7 +204,7 @@ public struct HistoryStore: Sendable {
 
     /// Every readable line, oldest first; a line that is neither shape is skipped.
     public func entries(_ account: AccountID) -> [HistoryEntry] {
-        (read(url(for: account)) + plans(account).map(HistoryEntry.plan)).sorted { $0.t < $1.t }
+        (read(readingsURL(for: account)) + plans(account).map(HistoryEntry.plan)).sorted { $0.t < $1.t }
     }
 
     private func read(_ file: URL) -> [HistoryEntry] {
@@ -223,8 +229,9 @@ public struct HistoryStore: Sendable {
 
     /// Logs one fetch: the outcome, and when it succeeded a changed plan and a reading per window.
     public func record(_ account: AccountID, status: AccountStatus, at now: Date) throws {
-        // Does nothing when there is no old file or the new one exists.
-        try? FileManager.default.moveItem(at: oldURL(for: account), to: url(for: account))
+        // A failed move throws before anything is written: a new file would hide the old one for good.
+        let current = readingsURL(for: account)
+        if current != url(for: account) { try FileManager.default.moveItem(at: current, to: url(for: account)) }
         let existing = read(url(for: account))
         let cutoff = now.addingTimeInterval(-Self.retention)
         let kept = existing.filter { $0.t >= cutoff }
