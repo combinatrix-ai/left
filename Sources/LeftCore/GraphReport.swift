@@ -50,6 +50,8 @@ public struct GraphReport: Sendable {
                 return "  \(stamp(record.t, "M/d HH:mm"))  \(record.window)  used \(trim(record.used))%\(reset)"
             case .outcome(let outcome):
                 return "  \(stamp(outcome.t, "M/d HH:mm"))  fetch \(outcome.status.rawValue)"
+            case .plan(let plan):
+                return "  \(stamp(plan.t, "M/d HH:mm"))  plan \(plan.plan)"
             }
         }.joined(separator: "\n")
     }

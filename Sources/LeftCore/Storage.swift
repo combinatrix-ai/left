@@ -116,24 +116,41 @@ public struct HistoryOutcome: Codable, Equatable, Sendable {
     }
 }
 
-/// One line of an account's history: a window reading, or a fetch outcome. Lines with a `status` key are
-/// outcomes; every other line is a reading, so files written before outcomes existed still load.
+/// The plan an account was on from `t`, as a line of `<account>.jsonl`:
+/// `{"plan":"pro","t":"2026-12-28T04:18:00Z"}`. Logged when left first sees the plan and when it changes.
+public struct HistoryPlan: Codable, Equatable, Sendable {
+    public let t: Date
+    public let plan: String
+
+    public init(t: Date, plan: String) {
+        self.t = t
+        self.plan = plan
+    }
+}
+
+/// One line of an account's history: a window reading, a fetch outcome, or a plan. Lines with a `status` key
+/// are outcomes and lines with a `plan` key are plans; every other line is a reading, so older files still load.
 public enum HistoryEntry: Codable, Equatable, Sendable {
     case sample(HistoryRecord)
     case outcome(HistoryOutcome)
+    case plan(HistoryPlan)
 
     public var t: Date {
         switch self {
         case .sample(let record): record.t
         case .outcome(let outcome): outcome.t
+        case .plan(let plan): plan.t
         }
     }
 
-    private enum Keys: String, CodingKey { case status }
+    private enum Keys: String, CodingKey { case status, plan }
 
     public init(from decoder: Decoder) throws {
-        if try decoder.container(keyedBy: Keys.self).contains(.status) {
+        let keys = try decoder.container(keyedBy: Keys.self)
+        if keys.contains(.status) {
             self = .outcome(try HistoryOutcome(from: decoder))
+        } else if keys.contains(.plan) {
+            self = .plan(try HistoryPlan(from: decoder))
         } else {
             self = .sample(try HistoryRecord(from: decoder))
         }
@@ -143,13 +160,15 @@ public enum HistoryEntry: Codable, Equatable, Sendable {
         switch self {
         case .sample(let record): try record.encode(to: encoder)
         case .outcome(let outcome): try outcome.encode(to: encoder)
+        case .plan(let plan): try plan.encode(to: encoder)
         }
     }
 }
 
 /// The regular log of every account, one file per account. Each refresh appends a reading per window when
 /// its value changed or `interval` has passed since that window's last reading, and the fetch outcome when it
-/// changed or `interval` has passed since the last one. Lines older than `retention` are dropped on write.
+/// changed or `interval` has passed since the last one. The plan is logged only when it changes. Lines older
+/// than `retention` are dropped on write, except the current plan's.
 public struct HistoryStore: Sendable {
     public static let interval: TimeInterval = 15 * 60
     public static let retention: TimeInterval = 90 * 86400
@@ -177,11 +196,16 @@ public struct HistoryStore: Sendable {
         entries(account).compactMap { if case .outcome(let outcome) = $0 { outcome } else { nil } }
     }
 
-    /// Logs one fetch: the outcome, and a reading per window when it succeeded.
+    public func plans(_ account: AccountID) -> [HistoryPlan] {
+        entries(account).compactMap { if case .plan(let plan) = $0 { plan } else { nil } }
+    }
+
+    /// Logs one fetch: the outcome, and when it succeeded a changed plan and a reading per window.
     public func record(_ account: AccountID, status: AccountStatus, at now: Date) throws {
         let existing = entries(account)
         let cutoff = now.addingTimeInterval(-Self.retention)
-        let kept = existing.filter { $0.t >= cutoff }
+        let lastPlan = existing.lazy.reversed().compactMap { if case .plan(let plan) = $0 { plan } else { nil } }.first
+        let kept = existing.filter { entry in entry.t >= cutoff || lastPlan.map { entry == .plan($0) } ?? false }
 
         var lastSample: [String: HistoryRecord] = [:]
         var lastOutcome: HistoryOutcome?
@@ -189,6 +213,7 @@ public struct HistoryStore: Sendable {
             switch entry {
             case .sample(let record): lastSample[record.window] = record
             case .outcome(let outcome): lastOutcome = outcome
+            case .plan: break
             }
         }
 
@@ -197,7 +222,8 @@ public struct HistoryStore: Sendable {
         if lastOutcome.map({ $0.status != outcome || now.timeIntervalSince($0.t) >= Self.interval }) ?? true {
             added.append(.outcome(HistoryOutcome(t: now, status: outcome)))
         }
-        if case .ok(_, let windows, _) = status {
+        if case .ok(let plan, let windows, _) = status {
+            if let plan, plan != lastPlan?.plan { added.append(.plan(HistoryPlan(t: now, plan: plan))) }
             for window in windows {
                 guard let remaining = window.remainingPercent else { continue }
                 if let last = lastSample[window.id], !Self.changed(last, remaining: remaining, resetsAt: window.resetsAt),

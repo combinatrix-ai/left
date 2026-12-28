@@ -105,7 +105,8 @@ private let midweek = reset.addingTimeInterval(-3.5 * 86400)
     let entries: [HistoryEntry] = [
         .sample(HistoryRecord(t: reset, window: "week", remaining: 65, resetsAt: reset.addingTimeInterval(86400))),
         .outcome(HistoryOutcome(t: reset.addingTimeInterval(60), status: .needsLogin)),
+        .plan(HistoryPlan(t: reset.addingTimeInterval(120), plan: "pro")),
     ]
-    #expect(GraphReport(timeZone: utc).history(entries) == "  3/1 00:00  week  used 35%  resets 3/2 00:00\n  3/1 00:01  fetch needsLogin")
+    #expect(GraphReport(timeZone: utc).history(entries) == "  3/1 00:00  week  used 35%  resets 3/2 00:00\n  3/1 00:01  fetch needsLogin\n  3/1 00:02  plan pro")
     #expect(GraphReport(timeZone: utc).history([]) == "  no history yet")
 }

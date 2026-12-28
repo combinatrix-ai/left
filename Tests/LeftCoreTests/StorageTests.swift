@@ -160,3 +160,25 @@ private func ok(_ windows: [QuotaWindow]) -> AccountStatus { .ok(plan: nil, wind
     #expect(json.contains(#""failure":{"command":"CODEX_HOME=~/.codex-acme codex login","kind":"needsLogin"}"#))
     #expect(try LeftJSON.decoder.decode(Snapshot.self, from: Data(json.utf8)) == snapshot)
 }
+
+private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [week(60)], credits: []) }
+
+@Test func historyLogsThePlanOnceAndAgainOnlyWhenItChanges() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("max"), at: t0.addingTimeInterval(3600))
+    try store.record(a, status: .failed(.timedOut), at: t0.addingTimeInterval(7200))
+    try store.record(a, status: on(nil), at: t0.addingTimeInterval(10800))
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(14400))
+    #expect(store.plans(a) == [HistoryPlan(t: t0, plan: "max"), HistoryPlan(t: t0.addingTimeInterval(14400), plan: "pro")])
+}
+
+@Test func historyKeepsTheCurrentPlanWhenItsLineIsOlderThanNinetyDays() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    let day = 86400.0
+    try store.record(a, status: on("max"), at: t0)
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(day))
+    try store.record(a, status: on("pro"), at: t0.addingTimeInterval(100 * day))
+    #expect(store.plans(a) == [HistoryPlan(t: t0.addingTimeInterval(day), plan: "pro")])
+    #expect(store.load(a).count == 1)
+}

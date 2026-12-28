@@ -119,7 +119,7 @@ The vendor tools Left runs talk to their own services as they always do.
 <summary>Where Left keeps its files, and how to remove it</summary>
 
 - Settings: `~/.config/left/config.json`.
-- Readings, kept so the graph has a history: `~/Library/Application Support/left/`.
+- Readings and plan changes, kept so the graph has a history: `~/Library/Application Support/left/`.
 - The latest reading, reused for 60 seconds: `~/.cache/left/`.
 - Auto Ask's queue, log and state: `~/Library/Application Support/left/asks/`.
 
