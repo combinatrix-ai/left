@@ -126,10 +126,18 @@ private func ok(_ windows: [QuotaWindow]) -> AccountStatus { .ok(plan: nil, wind
     #expect(store.outcomes(a).count == 1)
 }
 
-@Test func historyFilesNamesAreSanitisedPerAccount() {
-    let store = HistoryStore(directory: URL(fileURLWithPath: "/h"))
-    #expect(store.url(for: b).lastPathComponent == "codex___.codex-acme.jsonl")
-    #expect(store.url(for: a).lastPathComponent == "claude.jsonl")
+@Test func readingsFromTheOldFileNameCarryOver() throws {
+    let store = HistoryStore(directory: tempPaths().historyDirectory)
+    try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+    #expect(store.oldURL(for: a).lastPathComponent == "claude.jsonl")
+    #expect(store.oldURL(for: b).lastPathComponent == "codex___.codex-acme.jsonl")
+    for account in [a, b] {
+        try Data((#"{"remaining":65,"t":"2026-12-19T11:00:00Z","window":"week"}"# + "\n").utf8).write(to: store.oldURL(for: account))
+        try store.record(account, status: ok([week(60)]), at: t0)
+        try store.record(account, status: ok([week(50)]), at: t0.addingTimeInterval(60))
+        #expect(store.load(account).map(\.remaining) == [65, 60, 50])
+        #expect(!FileManager.default.fileExists(atPath: store.oldURL(for: account).path))
+    }
 }
 
 @Test func freshFetchLogsEveryAccountAndOnlyOkAccountsGetReadings() async {
@@ -210,7 +218,7 @@ private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [we
     #expect(store.load(a).count == 2)
 }
 
-@Test func accountsInNonASCIIFoldersKeepSeparatePlanLogs() throws {
+@Test func accountsInNonASCIIFoldersKeepSeparateLogs() throws {
     let store = HistoryStore(directory: tempPaths().historyDirectory)
     let work = AccountID(kind: .claude, dir: "~/.claude-仕事")
     let home = AccountID(kind: .claude, dir: "~/.claude-個人")
@@ -219,6 +227,8 @@ private func on(_ plan: String?) -> AccountStatus { .ok(plan: plan, windows: [we
     try store.record(work, status: on("pro"), at: t0.addingTimeInterval(86400))
     #expect(store.plans(work).map(\.plan) == ["max", "pro"])
     #expect(store.plans(home).map(\.plan) == ["pro"])
+    #expect(store.load(work).count == 2)
+    #expect(store.load(home).count == 1)
 }
 
 @Test func oneFolderSpelledInEitherUnicodeFormHasOnePlanLog() {

@@ -69,7 +69,7 @@ public struct SnapshotCache: Sendable {
     }
 }
 
-/// One reading of one window, as a line of `<account>.jsonl`:
+/// One reading of one window, as a line of `<provider>-<digest>.jsonl`:
 /// `{"t":"2026-12-19T12:55:03Z","window":"week","remaining":65,"resetsAt":"2026-12-23T01:50:04Z"}`
 public struct HistoryRecord: Codable, Equatable, Sendable {
     public let t: Date
@@ -88,7 +88,7 @@ public struct HistoryRecord: Codable, Equatable, Sendable {
     public var used: Double { 100 - remaining }
 }
 
-/// How one fetch of an account ended, as a line of `<account>.jsonl`:
+/// How one fetch of an account ended, as a line of `<provider>-<digest>.jsonl`:
 /// `{"t":"2026-12-19T13:10:00Z","status":"timedOut"}`. Lets a graph tell a gap from a failure.
 public enum FetchOutcome: String, Codable, Sendable, CaseIterable {
     case ok, needsLogin, cliMissing, timedOut, folderMissing, unexpected
@@ -169,8 +169,7 @@ public enum HistoryEntry: Codable, Equatable, Sendable {
 /// The regular log of every account, one file per account. Each refresh appends a reading per window when
 /// its value changed or `interval` has passed since that window's last reading, and the fetch outcome when it
 /// changed or `interval` has passed since the last one. Lines older than `retention`
-/// are dropped on write. Plans go to a file of their own, which is only ever appended to: a rewrite of the
-/// readings, by this version or one that does not know plans, cannot lose them.
+/// are dropped on write. Plans go to a file of their own, which is only ever appended to.
 public struct HistoryStore: Sendable {
     public static let interval: TimeInterval = 15 * 60
     public static let retention: TimeInterval = 90 * 86400
@@ -178,14 +177,20 @@ public struct HistoryStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    /// A digest, because folder names can be long, differ only in case, or have no ASCII letters.
+    public func url(for account: AccountID) -> URL { directory.appendingPathComponent(Self.fileName(account)) }
+
     func plansURL(for account: AccountID) -> URL {
-        let digest = SHA256.hash(data: Data(account.description.precomposedStringWithCanonicalMapping.utf8))
-        let name = "\(account.kind.rawValue)-" + digest.map { String(format: "%02x", $0) }.joined()
-        return directory.appendingPathComponent("plans").appendingPathComponent(name + ".jsonl")
+        directory.appendingPathComponent("plans").appendingPathComponent(Self.fileName(account))
     }
 
-    public func url(for account: AccountID) -> URL {
+    /// A digest, because folder names can be long, differ only in case, or have no ASCII letters.
+    private static func fileName(_ account: AccountID) -> String {
+        let digest = SHA256.hash(data: Data(account.description.precomposedStringWithCanonicalMapping.utf8))
+        return "\(account.kind.rawValue)-" + digest.map { String(format: "%02x", $0) }.joined() + ".jsonl"
+    }
+
+    /// Where 0.2.0 and earlier kept the readings.
+    func oldURL(for account: AccountID) -> URL {
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
         let name = String(account.description.map { allowed.contains($0) ? $0 : "_" })
         return directory.appendingPathComponent(name.drop { $0 == "." }.description + ".jsonl")
@@ -218,6 +223,8 @@ public struct HistoryStore: Sendable {
 
     /// Logs one fetch: the outcome, and when it succeeded a changed plan and a reading per window.
     public func record(_ account: AccountID, status: AccountStatus, at now: Date) throws {
+        // Does nothing when there is no old file or the new one exists.
+        try? FileManager.default.moveItem(at: oldURL(for: account), to: url(for: account))
         let existing = read(url(for: account))
         let cutoff = now.addingTimeInterval(-Self.retention)
         let kept = existing.filter { $0.t >= cutoff }
